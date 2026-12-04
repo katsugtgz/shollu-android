@@ -38,6 +38,18 @@ object AlarmTime {
         LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), zoneOffsetFor(timezoneHours))
 
     /**
+     * Fixed UTC offset label (e.g. "UTC+7", "UTC+5:30", "UTC-3").
+     */
+    fun utcOffsetLabel(timezoneHours: Double): String {
+        val totalMinutes = Math.round(timezoneHours * 60.0)
+        val sign = if (totalMinutes < 0) "-" else "+"
+        val absMinutes = Math.abs(totalMinutes)
+        val hours = absMinutes / 60
+        val minutes = absMinutes % 60
+        return if (minutes == 0L) "UTC$sign$hours" else "UTC$sign$hours:${minutes.toString().padStart(2, '0')}"
+    }
+
+    /**
      * Human label for a city offset: Indonesian conventions for the archipelago's whole-hour
      * zones (WIB/WITA/WIT), "UTC+X" fallback elsewhere (fractional offsets as UTC+H:MM).
      */
@@ -45,15 +57,19 @@ object AlarmTime {
         7.0 -> "WIB"
         8.0 -> "WITA"
         9.0 -> "WIT"
-        else -> {
-            val totalMinutes = Math.round(timezoneHours * 60.0)
-            val sign = if (totalMinutes < 0) "-" else "+"
-            val absMinutes = Math.abs(totalMinutes)
-            val hours = absMinutes / 60
-            val minutes = absMinutes % 60
-            if (minutes == 0L) "UTC$sign$hours" else "UTC$sign$hours:${minutes.toString().padStart(2, '0')}"
-        }
+        else -> utcOffsetLabel(timezoneHours)
     }
+
+    /**
+     * Country-aware timezone label: retains Indonesian abbreviations (WIB/WITA/WIT) for
+     * Indonesian cities and uses a fixed UTC offset label for foreign cities.
+     */
+    fun timezoneLabel(timezoneHours: Double, country: String): String =
+        if (country.trim().equals("Indonesia", ignoreCase = true)) {
+            timezoneLabel(timezoneHours)
+        } else {
+            utcOffsetLabel(timezoneHours)
+        }
 
     /**
      * Whole seconds still remaining until a city-wall [target] instant, measured as TRUE

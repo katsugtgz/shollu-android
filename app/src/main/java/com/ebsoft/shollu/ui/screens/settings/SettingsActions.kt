@@ -4,6 +4,8 @@ import com.ebsoft.shollu.data.model.AsrJuristic
 import com.ebsoft.shollu.data.model.CalculationMethod
 import com.ebsoft.shollu.data.model.ThemeMode
 import com.ebsoft.shollu.ui.screens.settings.health.RepairOutcome
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -70,6 +72,7 @@ class SettingsActions(
     private val hasOverlayPermission: () -> Boolean,
     private val requestOverlayPermission: () -> Unit,
     private val runAlarmRepair: suspend () -> RepairOutcome,
+    private val onAlarmScheduleUpdated: () -> Unit = {},
 ) {
 
     companion object {
@@ -96,17 +99,27 @@ class SettingsActions(
         private fun lane(lane: EffectLane): Mutex = effectLaneLocks.getOrPut(lane) { Mutex() }
     }
 
+    private suspend fun rescheduleAndNotify() {
+        try {
+            rescheduleAlarms()
+        } finally {
+            if (currentCoroutineContext().isActive) {
+                onAlarmScheduleUpdated()
+            }
+        }
+    }
+
     /** Metode Hisab: write -> reschedule -> refresh widget, serialized end-to-end. */
     suspend fun setCalculationMethod(method: CalculationMethod) = lane(EffectLane.CALCULATION_METHOD).withLock {
         mutations.updateCalculationMethod(method)
-        rescheduleAlarms()
+        rescheduleAndNotify()
         refreshWidgets()
     }
 
     /** Asr juristic (Shafi'i 1x vs Hanafi 2x): write -> reschedule -> refresh widget. */
     suspend fun setAsrJuristic(juristic: AsrJuristic) = lane(EffectLane.ASR_JURISTIC).withLock {
         mutations.updateAsrJuristic(juristic)
-        rescheduleAlarms()
+        rescheduleAndNotify()
         refreshWidgets()
     }
 
@@ -120,7 +133,7 @@ class SettingsActions(
      */
     suspend fun changeIhtiyat(delta: Int) = lane(EffectLane.IHTIYAT).withLock {
         mutations.adjustIhtiyatMinutes(delta)
-        rescheduleAlarms()
+        rescheduleAndNotify()
         refreshWidgets()
     }
 
@@ -132,7 +145,7 @@ class SettingsActions(
     /** Pre-prayer alert toggle: write -> reschedule, serialized end-to-end. No widget refresh. */
     suspend fun setPrePrayerAlert(enabled: Boolean, minutes: Int) = lane(EffectLane.PRE_PRAYER).withLock {
         mutations.setPrePrayerAlert(enabled, minutes)
-        rescheduleAlarms()
+        rescheduleAndNotify()
     }
 
     /** Max vibration toggle: write ONLY. */

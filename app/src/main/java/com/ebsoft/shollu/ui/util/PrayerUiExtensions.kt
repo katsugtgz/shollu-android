@@ -3,8 +3,14 @@ package com.ebsoft.shollu.ui.util
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Brightness3
+import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -13,7 +19,7 @@ import com.ebsoft.shollu.data.model.PrayerType
 
 /**
  * UI extension helpers to map pure domain PrayerType to Android string resources,
- * localized strings, and Compose icons.
+ * localized strings, and Compose rounded icons.
  */
 
 @get:StringRes
@@ -40,6 +46,12 @@ fun PrayerType.getComposableName(): String {
 
 val PrayerType.icon: ImageVector
     get() = when (this) {
-        PrayerType.IMSAK, PrayerType.ISYA, PrayerType.SUBUH, PrayerType.MAGHRIB -> Icons.Default.WbTwilight
-        PrayerType.TERBIT, PrayerType.DHUHA, PrayerType.DZUHUR, PrayerType.ASHAR -> Icons.Default.WbSunny
+        PrayerType.IMSAK -> Icons.Rounded.Bedtime
+        PrayerType.SUBUH -> Icons.Rounded.Brightness3
+        PrayerType.TERBIT -> Icons.Rounded.WbTwilight
+        PrayerType.DHUHA -> Icons.Rounded.WbSunny
+        PrayerType.DZUHUR -> Icons.Rounded.LightMode
+        PrayerType.ASHAR -> Icons.Rounded.Brightness6
+        PrayerType.MAGHRIB -> Icons.Rounded.NightsStay
+        PrayerType.ISYA -> Icons.Rounded.DarkMode
     }

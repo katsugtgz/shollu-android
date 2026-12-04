@@ -1,9 +1,12 @@
 package com.ebsoft.shollu.widget
 
 import androidx.compose.ui.graphics.Color
+import com.ebsoft.shollu.data.model.PrayerType
 import com.ebsoft.shollu.data.model.ThemeMode
 import com.ebsoft.shollu.ui.theme.brandColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -40,5 +43,30 @@ class WidgetThemeTest {
         assertEquals("background must follow brand day fill", brand.fill, tile.background)
         assertEquals("accent must follow brand day accent", brand.accent, tile.accent)
         assertEquals("onBackground must follow brand day onFill", brand.onFill, tile.onBackground)
+    }
+
+    @Test
+    fun testWidgetHighlightAppliesOnlyToSameDayNextPrayer() {
+        val displayedRows = listOf(
+            PrayerType.SUBUH,
+            PrayerType.DZUHUR,
+            PrayerType.ASHAR,
+            PrayerType.MAGHRIB,
+            PrayerType.ISYA
+        )
+
+        displayedRows.forEach { row ->
+            assertEquals(
+                row == PrayerType.SUBUH,
+                isWidgetPrayerHighlighted(row, PrayerType.SUBUH, nextPrayerIsTomorrow = false)
+            )
+            assertFalse(
+                isWidgetPrayerHighlighted(row, PrayerType.SUBUH, nextPrayerIsTomorrow = true)
+            )
+            assertFalse(
+                isWidgetPrayerHighlighted(row, PrayerType.DZUHUR, nextPrayerIsTomorrow = true)
+            )
+        }
+        assertTrue(isWidgetPrayerHighlighted(PrayerType.MAGHRIB, PrayerType.MAGHRIB, nextPrayerIsTomorrow = false))
     }
 }

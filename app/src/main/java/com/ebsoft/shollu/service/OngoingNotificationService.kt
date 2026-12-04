@@ -300,7 +300,7 @@ class OngoingNotificationService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Status Bar Countdown Berkelanjutan",
+                "Hitung Mundur di Bilah Status",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Notifikasi status bar persisten hitung mundur sholat berikutnya"

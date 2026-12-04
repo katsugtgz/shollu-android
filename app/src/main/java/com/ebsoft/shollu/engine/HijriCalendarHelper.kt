@@ -12,6 +12,9 @@ object HijriCalendarHelper {
         "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"
     )
 
+    fun monthName(hijriMonth: Int): String =
+        HIJRI_MONTHS[(hijriMonth - 1).coerceIn(0, HIJRI_MONTHS.lastIndex)]
+
     data class IslamicEvent(
         val name: String,
         val hijriDay: Int,
@@ -35,7 +38,7 @@ object HijriCalendarHelper {
         IslamicEvent("Hari Tarwiyah (8 Dzulhijjah)", 8, 12, "Hari persiapan jamaah haji menuju Mina"),
         IslamicEvent("Hari Arafah (9 Dzulhijjah)", 9, 12, "Wukuf di Arafah & puasa sunnah Arafah", true),
         IslamicEvent("Hari Raya Idul Adha (10 Dzulhijjah)", 10, 12, "Hari Raya Qurban & sholat Idul Adha"),
-        IslamicEvent("Hari Tasyrik (11-13 Dzulhijjah)", 11, 12, "Hari makan & minum bagi kaum muslimin (diharamkan puasa)")
+        IslamicEvent("Hari Tasyrik (11–13 Dzulhijjah)", 11, 12, "Hari makan & minum bagi kaum muslimin (diharamkan puasa)")
     )
 
     fun isHijriLeapYear(year: Int): Boolean {

@@ -2,6 +2,7 @@ package com.ebsoft.shollu.ui.screens.settings
 
 import com.ebsoft.shollu.data.model.City
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -90,5 +91,52 @@ class LocationPickerFilterTest {
         val once = filterCities(seed, "ta")
         val twice = filterCities(once, "ta")
         assertEquals(once, twice)
+    }
+
+    @Test
+    fun testBlankQueryPinsSelectedCityFirstPreservingRemainingOrder() {
+        val bandung = seed[2]
+        val ordered = orderCitiesWithSelectedFirst(seed, selectedCity = bandung, query = "")
+        assertEquals("Bandung", ordered.first().name)
+        assertEquals("Jakarta (DKI Jakarta)", ordered[1].name)
+        assertEquals(seed.size, ordered.size)
+    }
+
+    @Test
+    fun testActiveQueryPreservesFilteredOrderWithoutPinning() {
+        val bekasi = seed.first { it.name == "Bekasi" }
+        val filtered = filterCities(seed, "jawa barat")
+        val ordered = orderCitiesWithSelectedFirst(filtered, selectedCity = bekasi, query = "jawa barat")
+        assertEquals(filtered, ordered)
+    }
+
+    @Test
+    fun testFindSelectedCatalogCityRequiresNameAndCoordinatesAndExcludesGpsFixes() {
+        val catalog = listOf(
+            City(id = 3, name = "Bandung", province = "Jawa Barat", country = "Indonesia", latitude = -6.9175, longitude = 107.6191),
+            City(id = 99, name = "Bandung", province = "Provinsi Lain", country = "Indonesia", latitude = -1.2345, longitude = 110.0000)
+        )
+        val savedPrefSecondBandung = City(
+            id = 0,
+            name = "Bandung",
+            province = "DKI Jakarta",
+            country = "Indonesia",
+            latitude = -1.2345,
+            longitude = 110.0000
+        )
+
+        val matched = findSelectedCatalogCity(catalog, savedPrefSecondBandung, isSelectedCityGps = false)
+        assertEquals(99L, matched?.id)
+
+        val mismatchedCoords = savedPrefSecondBandung.copy(latitude = -8.0, longitude = 115.0)
+        assertNull(findSelectedCatalogCity(catalog, mismatchedCoords, isSelectedCityGps = false))
+
+        assertNull(findSelectedCatalogCity(catalog, savedPrefSecondBandung, isSelectedCityGps = true))
+        assertEquals(
+            catalog,
+            orderCitiesWithSelectedFirst(catalog, savedPrefSecondBandung, query = "", isSelectedCityGps = true)
+        )
+        val pinned = orderCitiesWithSelectedFirst(catalog, savedPrefSecondBandung, query = "", isSelectedCityGps = false)
+        assertEquals(listOf(99L, 3L), pinned.map { it.id })
     }
 }

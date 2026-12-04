@@ -47,3 +47,13 @@ fun citySearchMessage(query: String, matchCount: Int, catalogLoaded: Boolean): S
 
 /** A city tap may commit immediately only when no GPS fix is pending to overwrite it. */
 fun cityTapCommitsImmediately(gpsFixPending: Boolean): Boolean = !gpsFixPending
+
+/** Reset browse scroll to top when clearing an active search query back to blank. */
+fun shouldResetCityListScrollOnQueryChange(previousQuery: String, currentQuery: String): Boolean =
+    previousQuery.isNotBlank() && currentQuery.isBlank()
+
+fun gpsButtonContentDescription(compact: Boolean): String? =
+    if (compact) "Deteksi GPS" else null
+
+fun gpsButtonStateDescription(compact: Boolean, gpsFixPending: Boolean): String? =
+    if (compact && gpsFixPending) "Mendeteksi GPS…" else null

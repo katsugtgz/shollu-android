@@ -317,6 +317,22 @@ object ReminderAlarmScheduler {
         }
     }
 
+    internal fun isReminderActive(current: ReminderEntity?): Boolean =
+        current != null && current.isEnabled
+
+    internal suspend fun resolveActiveReminderForSchedule(
+        reminderId: Long,
+        fetchCurrent: suspend (Long) -> ReminderEntity?,
+        onInactive: (Long) -> Unit
+    ): ReminderEntity? {
+        val current = fetchCurrent(reminderId)
+        if (!isReminderActive(current)) {
+            onInactive(reminderId)
+            return null
+        }
+        return current
+    }
+
     /**
      * Schedule a specific reminder with AlarmManager.
      *
@@ -329,6 +345,13 @@ object ReminderAlarmScheduler {
      */
     suspend fun scheduleReminder(context: Context, reminder: ReminderEntity) {
         rescheduleMutex.withLock {
+            val db = SholluDatabase.getDatabase(context, CoroutineScope(Dispatchers.IO))
+            val current = resolveActiveReminderForSchedule(
+                reminderId = reminder.id,
+                fetchCurrent = { db.reminderDao().getReminderById(it) },
+                onInactive = { cancelReminderLocked(context, it) }
+            ) ?: return@withLock
+
             val preferences = SholluPreferences(context)
             val city = preferences.selectedCity.first()
             val method = preferences.calculationMethod.first()
@@ -343,7 +366,7 @@ object ReminderAlarmScheduler {
                 )
                 times.subuh.takeIf { times.isSubuhValid }
             }
-            scheduleReminderLocked(context, reminder, city.timezone, subuhForDate, hijriAdjustment)
+            scheduleReminderLocked(context, current, city.timezone, subuhForDate, hijriAdjustment)
         }
     }
 

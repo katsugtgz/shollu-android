@@ -92,4 +92,17 @@ class AlarmTimeRound2Test {
         assertEquals(0.0, com.ebsoft.shollu.engine.AstroCalculator.currentOffsetHours(zone, winter), 1e-9)
         assertEquals(1.0, com.ebsoft.shollu.engine.AstroCalculator.currentOffsetHours(zone, summer), 1e-9)
     }
+
+    @Test
+    fun countryAwareTimezoneLabelUsesWibWitaWitOnlyForIndonesia() {
+        assertEquals("WIB", AlarmTime.timezoneLabel(7.0, "Indonesia"))
+        assertEquals("WITA", AlarmTime.timezoneLabel(8.0, "Indonesia"))
+        assertEquals("WIT", AlarmTime.timezoneLabel(9.0, "indonesia"))
+
+        assertEquals("UTC+8", AlarmTime.timezoneLabel(8.0, "Malaysia"))
+        assertEquals("UTC+9", AlarmTime.timezoneLabel(9.0, "Japan"))
+        assertEquals("UTC+3", AlarmTime.timezoneLabel(3.0, "Saudi Arabia"))
+        assertEquals("UTC+0", AlarmTime.timezoneLabel(0.0, "United Kingdom"))
+        assertEquals("UTC+5:30", AlarmTime.timezoneLabel(5.5, "India"))
+    }
 }

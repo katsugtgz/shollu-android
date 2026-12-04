@@ -3,7 +3,13 @@ package com.ebsoft.shollu.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.*
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
@@ -13,11 +19,10 @@ import androidx.core.view.WindowCompat
 import com.ebsoft.shollu.data.model.ThemeMode
 
 /**
- * Effective darkness of the resolved [androidx.compose.material3.ColorScheme] for [themeMode]
- * given the system dark setting. AMOLED is always dark; every other mode follows the system
- * (NAVY dark intentionally mirrors Emerald dark — no NavyDark is invented; DYNAMIC below
- * SDK 31 falls back to Emerald). Pure so the JVM suite pins the same contract the Compose
- * root and the fullscreen alarm rely on for icon-appearance decisions.
+ * Effective darkness of the resolved [ColorScheme] for [themeMode] given the system dark setting.
+ * AMOLED is always dark; every other mode follows the system (NAVY dark mirrors Emerald dark;
+ * DYNAMIC below SDK 31 falls back to Emerald). Pure so the JVM suite pins the same contract the
+ * Compose root and the fullscreen alarm rely on for icon-appearance decisions.
  */
 fun isDarkColorScheme(themeMode: ThemeMode, isSystemDark: Boolean): Boolean =
     isSystemDark || themeMode == ThemeMode.AMOLED
@@ -27,36 +32,77 @@ private val EmeraldLightColorScheme = lightColorScheme(
     onPrimary = EmeraldOnPrimary,
     primaryContainer = EmeraldPrimaryContainer,
     onPrimaryContainer = EmeraldOnPrimaryContainer,
+    inversePrimary = EmeraldInversePrimary,
     secondary = EmeraldSecondary,
     onSecondary = EmeraldOnSecondary,
     secondaryContainer = EmeraldSecondaryContainer,
     onSecondaryContainer = EmeraldOnSecondaryContainer,
     tertiary = EmeraldGold,
     onTertiary = GoldOnTertiary,
+    tertiaryContainer = EmeraldTertiaryContainer,
+    onTertiaryContainer = EmeraldOnTertiaryContainer,
     background = EmeraldBackground,
+    onBackground = EmeraldOnBackground,
     surface = EmeraldSurface,
+    onSurface = EmeraldOnSurface,
     surfaceVariant = EmeraldSurfaceVariant,
-    surfaceContainerLow = EmeraldSurfaceContainerLow,
+    onSurfaceVariant = EmeraldOnSurfaceVariant,
+    surfaceTint = EmeraldPrimary,
+    inverseSurface = EmeraldInverseSurface,
+    inverseOnSurface = EmeraldInverseOnSurface,
+    error = LightError,
+    onError = LightOnError,
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightOnErrorContainer,
+    outline = EmeraldOutline,
+    outlineVariant = EmeraldOutlineVariant,
+    scrim = Color.Black,
+    surfaceBright = EmeraldSurfaceBright,
+    surfaceDim = EmeraldSurfaceDim,
+    surfaceContainer = EmeraldSurfaceContainer,
     surfaceContainerHigh = EmeraldSurfaceContainerHigh,
-    outlineVariant = EmeraldOutlineVariant
+    surfaceContainerHighest = EmeraldSurfaceContainerHighest,
+    surfaceContainerLow = EmeraldSurfaceContainerLow,
+    surfaceContainerLowest = EmeraldSurfaceContainerLowest
 )
 
 private val EmeraldDarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = DarkOnPrimary,
-    primaryContainer = EmeraldPrimary,
+    primaryContainer = DarkPrimaryContainer,
     onPrimaryContainer = DarkOnPrimaryContainer,
-    secondary = EmeraldSecondary,
+    inversePrimary = DarkInversePrimary,
+    secondary = DarkSecondary,
+    onSecondary = DarkOnSecondary,
     secondaryContainer = DarkSecondaryContainer,
     onSecondaryContainer = DarkOnSecondaryContainer,
     tertiary = EmeraldGold,
     onTertiary = GoldOnTertiary,
+    tertiaryContainer = DarkTertiaryContainer,
+    onTertiaryContainer = DarkOnTertiaryContainer,
     background = DarkBackground,
+    onBackground = DarkOnBackground,
     surface = DarkSurface,
+    onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
-    surfaceContainerLow = DarkSurfaceContainerLow,
+    onSurfaceVariant = DarkOnSurfaceVariant,
+    surfaceTint = DarkPrimary,
+    inverseSurface = DarkInverseSurface,
+    inverseOnSurface = DarkInverseOnSurface,
+    error = DarkError,
+    onError = DarkOnError,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkOnErrorContainer,
+    outline = DarkOutline,
+    outlineVariant = DarkOutlineVariant,
+    scrim = Color.Black,
+    surfaceBright = DarkSurfaceBright,
+    surfaceDim = DarkSurfaceDim,
+    surfaceContainer = DarkSurfaceContainer,
     surfaceContainerHigh = DarkSurfaceContainerHigh,
-    outlineVariant = DarkOutlineVariant
+    surfaceContainerHighest = DarkSurfaceContainerHighest,
+    surfaceContainerLow = DarkSurfaceContainerLow,
+    surfaceContainerLowest = DarkSurfaceContainerLowest
 )
 
 private val NavyLightColorScheme = lightColorScheme(
@@ -64,17 +110,38 @@ private val NavyLightColorScheme = lightColorScheme(
     onPrimary = NavyOnPrimary,
     primaryContainer = NavyPrimaryContainer,
     onPrimaryContainer = NavyOnPrimaryContainer,
+    inversePrimary = NavyInversePrimary,
     secondary = NavySecondary,
+    onSecondary = NavyOnSecondary,
     secondaryContainer = NavySecondaryContainer,
     onSecondaryContainer = NavyOnSecondaryContainer,
     tertiary = NavyGold,
     onTertiary = GoldOnTertiary,
+    tertiaryContainer = NavyTertiaryContainer,
+    onTertiaryContainer = NavyOnTertiaryContainer,
     background = NavyBackground,
+    onBackground = NavyOnBackground,
     surface = NavySurface,
+    onSurface = NavyOnSurface,
     surfaceVariant = NavySurfaceVariant,
-    surfaceContainerLow = NavySurfaceContainerLow,
+    onSurfaceVariant = NavyOnSurfaceVariant,
+    surfaceTint = NavyPrimary,
+    inverseSurface = NavyInverseSurface,
+    inverseOnSurface = NavyInverseOnSurface,
+    error = LightError,
+    onError = LightOnError,
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightOnErrorContainer,
+    outline = NavyOutline,
+    outlineVariant = NavyOutlineVariant,
+    scrim = Color.Black,
+    surfaceBright = NavySurfaceBright,
+    surfaceDim = NavySurfaceDim,
+    surfaceContainer = NavySurfaceContainer,
     surfaceContainerHigh = NavySurfaceContainerHigh,
-    outlineVariant = NavyOutlineVariant
+    surfaceContainerHighest = NavySurfaceContainerHighest,
+    surfaceContainerLow = NavySurfaceContainerLow,
+    surfaceContainerLowest = NavySurfaceContainerLowest
 )
 
 private val AmoledDarkColorScheme = darkColorScheme(
@@ -82,38 +149,49 @@ private val AmoledDarkColorScheme = darkColorScheme(
     onPrimary = Color.Black,
     primaryContainer = AmoledPrimaryContainer,
     onPrimaryContainer = AmoledOnPrimaryContainer,
+    inversePrimary = AmoledInversePrimary,
     secondary = AmoledSecondary,
+    onSecondary = AmoledOnSecondary,
     secondaryContainer = AmoledSecondaryContainer,
     onSecondaryContainer = AmoledOnSecondaryContainer,
     tertiary = AmoledAccentGold,
     onTertiary = GoldOnTertiary,
+    tertiaryContainer = AmoledTertiaryContainer,
+    onTertiaryContainer = AmoledOnTertiaryContainer,
     background = AmoledBackground,
+    onBackground = AmoledOnBackground,
     surface = AmoledSurface,
+    onSurface = AmoledOnSurface,
     surfaceVariant = AmoledSurfaceCard,
-    surfaceContainerLow = AmoledSurfaceContainerLow,
+    onSurfaceVariant = AmoledOnSurfaceVariant,
+    surfaceTint = AmoledPrimary,
+    inverseSurface = AmoledInverseSurface,
+    inverseOnSurface = AmoledInverseOnSurface,
+    error = DarkError,
+    onError = DarkOnError,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkOnErrorContainer,
+    outline = AmoledOutline,
+    outlineVariant = AmoledOutlineVariant,
+    scrim = Color.Black,
+    surfaceBright = AmoledSurfaceBright,
+    surfaceDim = AmoledSurfaceDim,
+    surfaceContainer = AmoledSurfaceContainer,
     surfaceContainerHigh = AmoledSurfaceContainerHigh,
-    outlineVariant = AmoledOutlineVariant
+    surfaceContainerHighest = AmoledSurfaceContainerHighest,
+    surfaceContainerLow = AmoledSurfaceContainerLow,
+    surfaceContainerLowest = AmoledSurfaceContainerLowest
 )
 
 /**
  * App theme root. Color roles in [Color.kt]; motion policy in [Motion.kt];
  * shape scale in [Shape.kt] (`SholluShapes`).
  *
- * Confinement policy (issue #15): expressive-surface APIs (MaterialExpressiveTheme,
- * MotionScheme) are STABLE in material3 1.5.0-alpha24, so no @OptIn is needed; if a
- * still-experimental API is ever adopted, its @OptIn stays in ui/theme thin wrappers —
- * never sprayed across screens.
+ * Confinement policy (issue #15): still-experimental Expressive APIs keep their
+ * `@OptIn` inside `ui/theme/Expressive.kt`, never sprayed across screens.
  *
  * Nested-theme exception (issue #15): fullscreen alarm content may pin
  * [MotionScheme.standard()] through the [motionScheme] param — same colors/shapes/type.
- *
- * @param motionScheme Null = observe the system animator duration scale (expressive
- *   default, standard at 0). Explicit MotionScheme.standard() is the documented
- *   nested-theme escape hatch — fullscreen alarm content.
- * @param systemBarsBackgroundDark Null = follow the effective color scheme (transparent
- *   bars over the Scaffold). The fullscreen alarm passes `true` because its backdrop is
- *   an always-dark gradient independent of [themeMode], so light system-bar icons are
- *   correct even when the scheme itself is light.
  */
 @Composable
 fun SholluTheme(
@@ -140,11 +218,6 @@ fun SholluTheme(
 
     val resolvedMotion = motionScheme ?: motionSchemeFor(rememberAnimatorDurationScale())
 
-    // Edge-to-edge (PR #25) made the status/navigation bars transparent, so their icon
-    // appearance must follow the EFFECTIVE bar-background darkness — not the OS night mode.
-    // Without this, an in-app dark/AMOLED theme under OS-light shows dark icons on a dark
-    // bar. isAppearanceLight*Bars=true means a LIGHT bar (dark icons); our bars are dark
-    // whenever [barsDark] is true, so the flag must be its inverse.
     val barsDark = systemBarsBackgroundDark ?: darkScheme
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -157,8 +230,6 @@ fun SholluTheme(
         }
     }
 
-    // motionScheme is passed explicitly: bare MaterialExpressiveTheme() resolves
-    // MotionScheme.standard() internally, which would silently disable expressive motion.
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         motionScheme = resolvedMotion,

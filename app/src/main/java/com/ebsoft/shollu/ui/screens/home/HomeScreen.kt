@@ -2,40 +2,98 @@ package com.ebsoft.shollu.ui.screens.home
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.ebsoft.shollu.data.model.AsrJuristic
 import com.ebsoft.shollu.data.model.CalculationMethod
 import com.ebsoft.shollu.data.model.City
+import com.ebsoft.shollu.data.model.HijriDate
 import com.ebsoft.shollu.data.model.PrayerTimes
 import com.ebsoft.shollu.data.model.PrayerType
 import com.ebsoft.shollu.data.model.canShareTodaySchedule
 import com.ebsoft.shollu.data.repository.IPrayerRepository
 import com.ebsoft.shollu.engine.HijriCalendarHelper
 import com.ebsoft.shollu.receiver.AlarmTime
-import com.ebsoft.shollu.service.FloatingDropzoneService
 import com.ebsoft.shollu.ui.components.NextPrayerHeroCard
 import com.ebsoft.shollu.ui.components.PrayerCard
+import com.ebsoft.shollu.ui.theme.ExpressiveBadgeShape
+import com.ebsoft.shollu.ui.theme.QuranQuoteTextStyle
+import com.ebsoft.shollu.ui.theme.SholluExpressiveBadge
+import com.ebsoft.shollu.ui.theme.SholluSectionHeader
+import com.ebsoft.shollu.ui.theme.segmentedCardShape
+import com.ebsoft.shollu.ui.theme.sholluHeadlineSmallEmphasized
 import com.ebsoft.shollu.ui.util.rememberAppLocale
 import kotlinx.coroutines.delay
 import java.time.LocalDate
-import java.util.Locale
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val DAILY_PRAYER_ORDER = listOf(
+    PrayerType.IMSAK,
+    PrayerType.SUBUH,
+    PrayerType.TERBIT,
+    PrayerType.DHUHA,
+    PrayerType.DZUHUR,
+    PrayerType.ASHAR,
+    PrayerType.MAGHRIB,
+    PrayerType.ISYA
+)
 
 @Composable
 fun HomeScreen(
@@ -51,19 +109,11 @@ fun HomeScreen(
     onNavigateToQibla: () -> Unit,
     onNavigateToCalendar: () -> Unit,
     onNavigateToLocationPicker: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    // ONE per-second epoch clock, read through derivedStateOf so the per-second writes only
-    // recompose what actually changes: the hero's countdown (reads the clock directly), the
-    // list highlight (only when the next prayer FLIPS, at prayer boundaries), and the city
-    // date (only at city-midnight). Reading the raw state in the body instead would re-run
-    // the whole screen — every PrayerCard — once per second.
     val clock = remember { mutableStateOf(System.currentTimeMillis()) }
-    // repeatOnLifecycle(STARTED): the 1 Hz write stops when the screen/app leaves the
-    // foreground instead of ticking ~86k times/day against a composition nobody sees
-    // (the START_STICKY ongoing service keeps this process alive). First tick after
-    // resume re-syncs the clock immediately.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -74,13 +124,14 @@ fun HomeScreen(
         }
     }
 
-    // Presentation "now"/"today" in the CITY's frame of reference (same helper the alarm
-    // pipeline uses) — never the device zone, so a traveller's Home shows the city's slot
-    // and the city's calendar date. The date re-keys [scheduleKey] at city-midnight
-    // instantly, so yesterday's schedule is never displayed under the new date.
     val cityToday by remember(selectedCity.timezone) {
         derivedStateOf {
             AlarmTime.cityWallClockNow(clock.value, selectedCity.timezone).toLocalDate()
+        }
+    }
+    val cityNowTime by remember(selectedCity.timezone) {
+        derivedStateOf {
+            AlarmTime.cityWallClockNow(clock.value, selectedCity.timezone).toLocalTime()
         }
     }
     val appLocale = rememberAppLocale()
@@ -88,14 +139,6 @@ fun HomeScreen(
         HijriCalendarHelper.gregorianToHijri(cityToday, hijriAdjustment)
     }
 
-    // Today + tomorrow in the city frame, so the polar-aware selector can roll over to
-    // tomorrow's first valid major prayer after today's last valid slot. Kept as ONE state
-    // value: the selector needs both days, so the hero stays loading until both are ready.
-    // Every entry records the input snapshot it was computed for; [citySchedule] below gates
-    // on that key, so a pair whose inputs no longer match (city/date/settings changed after
-    // it was computed — including via the activity-scoped cache) is never shown. Hero, cards
-    // and share can therefore not present old-city / old-date times under the new city name.
-    // The cache seeding keeps returning to this tab from navigation flash-free.
     val scheduleKey = ScheduleInputs(
         date = cityToday,
         city = selectedCity,
@@ -128,11 +171,6 @@ fun HomeScreen(
         onScheduleComputed(entry)
     }
 
-    // Polar-aware next target for the list highlight: invalid Subuh/Isya placeholders are
-    // never next; after the last valid major today the target is tomorrow's first valid
-    // major (its date is TOMORROW's). derivedStateOf keeps hero and list on the SAME clock
-    // (no disagreement about "next") while only notifying at prayer boundaries — the Triple
-    // is structurally equal every second within a slot.
     val nextTarget by remember(citySchedule, selectedCity.timezone) {
         derivedStateOf {
             citySchedule?.let { (today, tomorrow) ->
@@ -144,172 +182,350 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)
+    val timezoneLabel = remember(selectedCity.timezone) {
+        AlarmTime.timezoneLabel(selectedCity.timezone)
+    }
+    val formattedToday = remember(cityToday, appLocale) {
+        cityToday.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", appLocale))
+    }
+    val configuration = LocalConfiguration.current
+    val isWideLayout = configuration.screenWidthDp >= 600
+    val layoutDirection = LocalLayoutDirection.current
+    val startInset = contentPadding.calculateStartPadding(layoutDirection)
+    val endInset = contentPadding.calculateEndPadding(layoutDirection)
+    val topInset = contentPadding.calculateTopPadding()
+    val bottomInset = contentPadding.calculateBottomPadding()
+
+    val onShareSchedule: () -> Unit = {
+        citySchedule?.let { schedule ->
+            shareTodaySchedule(
+                context = context,
+                city = selectedCity,
+                times = schedule.first,
+                hijriDate = hijriDate.formatDisplay(),
+                today = cityToday,
+                locale = appLocale
+            )
+        }
+    }
+
+    if (isWideLayout) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(start = startInset + 16.dp, end = endInset + 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(0.52f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = topInset + 12.dp, bottom = bottomInset + 20.dp)
+            ) {
+                HomeEditorialHeader(formattedToday = formattedToday)
+                Spacer(modifier = Modifier.height(10.dp))
+                NextPrayerHeroCard(
+                    schedule = citySchedule,
+                    timezoneHours = selectedCity.timezone,
+                    cityName = selectedCity.name,
+                    hijriDateFormatted = hijriDate.formatDisplay(),
+                    clockState = clock,
+                    onLocationClick = onNavigateToLocationPicker
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                HomeQuickActionsBar(
+                    canShare = canShareTodaySchedule(citySchedule?.first),
+                    onNavigateToQibla = onNavigateToQibla,
+                    onNavigateToCalendar = onNavigateToCalendar,
+                    onShareSchedule = onShareSchedule
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.48f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(top = topInset + 12.dp, bottom = bottomInset + 32.dp)
+            ) {
+                scheduleAndVerseItems(
+                    calculationMethod = calculationMethod,
+                    citySchedule = citySchedule,
+                    nextTarget = nextTarget,
+                    cityToday = cityToday,
+                    cityNowTime = cityNowTime
+                )
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = startInset + 16.dp,
+                top = topInset + 12.dp,
+                end = endInset + 16.dp,
+                bottom = bottomInset + 24.dp
+            )
+        ) {
+            item {
+                HomeEditorialHeader(formattedToday = formattedToday)
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            item {
+                NextPrayerHeroCard(
+                    schedule = citySchedule,
+                    timezoneHours = selectedCity.timezone,
+                    cityName = selectedCity.name,
+                    hijriDateFormatted = hijriDate.formatDisplay(),
+                    clockState = clock,
+                    onLocationClick = onNavigateToLocationPicker
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            item {
+                HomeQuickActionsBar(
+                    canShare = canShareTodaySchedule(citySchedule?.first),
+                    onNavigateToQibla = onNavigateToQibla,
+                    onNavigateToCalendar = onNavigateToCalendar,
+                    onShareSchedule = onShareSchedule
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+
+            scheduleAndVerseItems(
+                calculationMethod = calculationMethod,
+                citySchedule = citySchedule,
+                nextTarget = nextTarget,
+                cityToday = cityToday,
+                cityNowTime = cityNowTime
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeEditorialHeader(formattedToday: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
     ) {
-        // 1. Hero Next Prayer Card with Countdown
-        item {
-            NextPrayerHeroCard(
-                schedule = citySchedule,
-                timezoneHours = selectedCity.timezone,
-                cityName = selectedCity.name,
-                hijriDateFormatted = hijriDate.formatDisplay(),
-                clockState = clock,
-                onLocationClick = onNavigateToLocationPicker
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-        }
+        Text(
+            text = "Shollu",
+            style = sholluHeadlineSmallEmphasized(),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            text = formattedToday,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
 
-        // 2. Quick Actions — Material3 ButtonGroup of ONE-SHOT clickable items (issue #16).
-        // clickableItem — NOT toggleableItem — means no action ever renders selected/checked,
-        // Bagikan included (a share is an action, not a mode). Icons are decorative: the
-        // label param supplies the accessible name.
-        item {
-            ButtonGroup(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) }
-            ) {
-                homeQuickActions.forEach { action ->
-                    clickableItem(
+@Composable
+private fun HomeQuickActionsBar(
+    canShare: Boolean,
+    onNavigateToQibla: () -> Unit,
+    onNavigateToCalendar: () -> Unit,
+    onShareSchedule: () -> Unit
+) {
+    ButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) }
+    ) {
+        homeQuickActions.forEach { action ->
+            val enabled = action.id != QuickActionId.SHARE || canShare
+            val triggerAction: () -> Unit = {
+                when (action.id) {
+                    QuickActionId.QIBLA -> onNavigateToQibla()
+                    QuickActionId.SCHEDULE -> onNavigateToCalendar()
+                    QuickActionId.SHARE -> onShareSchedule()
+                }
+            }
+            customItem(
+                buttonGroupContent = {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    FilledTonalButton(
+                        onClick = triggerAction,
+                        enabled = enabled,
+                        interactionSource = interactionSource,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 50.dp)
+                            .animateWidth(interactionSource)
+                    ) {
+                        Icon(
+                            imageVector = quickActionIcon(action.id),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = action.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
+                menuContent = { menuState ->
+                    DropdownMenuItem(
+                        text = { Text(action.label) },
+                        leadingIcon = {
+                            Icon(quickActionIcon(action.id), contentDescription = null)
+                        },
+                        enabled = enabled,
                         onClick = {
-                            when (action.id) {
-                                QuickActionId.QIBLA -> onNavigateToQibla()
-                                QuickActionId.SCHEDULE -> onNavigateToCalendar()
-                                QuickActionId.SHARE -> citySchedule?.let { schedule ->
-                                    shareTodaySchedule(
-                                        context = context,
-                                        city = selectedCity,
-                                        times = schedule.first,
-                                        hijriDate = hijriDate.formatDisplay(),
-                                        today = cityToday,
-                                        locale = appLocale
-                                    )
-                                }
-                            }
-                        },
-                        enabled = action.id != QuickActionId.SHARE ||
-                            canShareTodaySchedule(citySchedule?.first),
-                        label = action.label,
-                        icon = {
-                            // 48dp slot (issue #16): clickableItem has no modifier param, so the
-                            // minimum target is carried by the content — and M3's default
-                            // minimumInteractiveComponentSize additionally expands the touch
-                            // target to >=48dp on the clickable item itself.
-                            Box(
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = quickActionIcon(action.id),
-                                    contentDescription = null
-                                )
-                            }
-                        },
-                        weight = 1f
+                            menuState.dismiss()
+                            triggerAction()
+                        }
                     )
                 }
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-
-        // 3. Header Today's Schedule
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Jadwal Sholat Hari Ini",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = cityToday.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", appLocale)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        // 4. Prayer Cards List
-        val times = citySchedule?.first
-        if (times != null) {
-            val list = listOf(
-                PrayerType.IMSAK,
-                PrayerType.SUBUH,
-                PrayerType.TERBIT,
-                PrayerType.DHUHA,
-                PrayerType.DZUHUR,
-                PrayerType.ASHAR,
-                PrayerType.MAGHRIB,
-                PrayerType.ISYA
             )
-            items(list.size) { index ->
-                val type = list[index]
-                val formatted = times.displayTime(type)
-                // Highlight only a slot of TODAY's list: once the selector has rolled over to
-                // tomorrow, the target's date is cityToday.plusDays(1) so no card matches — a
-                // type-only match would flag today's already-passed same-type prayer
-                // "Akan Datang". Selection itself is PrayerTimes.getNextPrayerTarget (polar
-                // placeholders never next); this predicate only dates the match.
-                val isNext = isNextPrayerRow(nextTarget, type, cityToday)
-                PrayerCard(
-                    prayerType = type,
-                    timeFormatted = formatted,
-                    isNext = isNext
+        }
+    }
+}
+
+private fun LazyListScope.scheduleAndVerseItems(
+    calculationMethod: CalculationMethod,
+    citySchedule: Pair<PrayerTimes, PrayerTimes>?,
+    nextTarget: Triple<PrayerType, LocalTime, java.time.LocalDateTime>?,
+    cityToday: LocalDate,
+    cityNowTime: LocalTime
+) {
+    item {
+        SholluSectionHeader(
+            title = "Jadwal Sholat Hari Ini",
+            trailing = calculationMethod.shortLabel()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+    }
+
+    val times = citySchedule?.first
+    if (times != null) {
+        val nextIndex = DAILY_PRAYER_ORDER.indexOfFirst { type ->
+            isNextPrayerRow(nextTarget, type, cityToday)
+        }
+        items(DAILY_PRAYER_ORDER.size, key = { index -> DAILY_PRAYER_ORDER[index].name }) { index ->
+            val type = DAILY_PRAYER_ORDER[index]
+            val formatted = times.displayTime(type)
+            val isNext = index == nextIndex
+            val isValid = isPrayerSlotValid(times, type)
+            val slotStatus = prayerSlotStatus(
+                type = type,
+                slotTime = times.getTimeFor(type),
+                isValid = isValid,
+                cityNow = cityNowTime,
+                isNext = isNext
+            )
+            val (groupIdx, groupCount) = prayerSegmentedGroupPosition(
+                index = index,
+                count = DAILY_PRAYER_ORDER.size,
+                nextIndex = nextIndex
+            )
+            val topGap = if (isNext && index > 0) 6.dp else 0.dp
+            val bottomGap = when {
+                isNext && index < DAILY_PRAYER_ORDER.lastIndex -> 6.dp
+                index < DAILY_PRAYER_ORDER.lastIndex && index + 1 != nextIndex -> 2.dp
+                else -> 0.dp
+            }
+            PrayerCard(
+                prayerType = type,
+                timeFormatted = formatted,
+                isNext = isNext,
+                status = slotStatus,
+                shape = segmentedCardShape(index = groupIdx, count = groupCount),
+                modifier = Modifier.padding(top = topGap, bottom = bottomGap)
+            )
+        }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(18.dp))
+        DailyVerseCard()
+    }
+}
+
+@Composable
+private fun DailyVerseCard() {
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SholluExpressiveBadge(
+                shapeKind = ExpressiveBadgeShape.SOFT_BURST,
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                size = 44.dp
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FormatQuote,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-        }
-
-        // 5. Islamic Daily Quote — container/tint/type all via colorScheme + typography roles
-        // (issue #16); no hardcoded emerald/gold hex anywhere in the screen.
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FormatQuote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "“Sesungguhnya sholat itu adalah fardhu yang ditentukan waktunya atas orang-orang yang beriman.” (QS. An-Nisa: 103)",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "“Sesungguhnya sholat itu adalah fardhu yang ditentukan waktunya atas orang-orang yang beriman.”",
+                    style = QuranQuoteTextStyle,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "QS. An-Nisa: 103",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
 }
 
-/** Icon per quick action — pure UI mapping, kept out of the testable descriptor model. */
-private fun quickActionIcon(id: QuickActionId): ImageVector = when (id) {
-    QuickActionId.QIBLA -> Icons.Default.Explore
-    QuickActionId.SCHEDULE -> Icons.Default.CalendarMonth
-    QuickActionId.SHARE -> Icons.Default.Share
+private fun CalculationMethod.shortLabel(): String = when (this) {
+    CalculationMethod.KEMENAG_RI -> "Kemenag RI"
+    CalculationMethod.MUSLIM_WORLD_LEAGUE -> "MWL"
+    CalculationMethod.EGYPTIAN -> "Egyptian"
+    CalculationMethod.UMM_AL_QURA -> "Umm Al-Qura"
+    CalculationMethod.KARACHI -> "Karachi"
+    CalculationMethod.ISNA -> "ISNA"
+    CalculationMethod.DUBAI -> "Dubai"
+    CalculationMethod.KUWAIT -> "Kuwait"
+    CalculationMethod.QATAR -> "Qatar"
+    CalculationMethod.SINGAPORE_MUIS -> "MUIS"
 }
 
-// Only invoked from the Share quick action, whose enabled state is gated by
-// canShareTodaySchedule — a null or unshareable schedule never reaches this handler.
+/** Icon per quick action — pure UI mapping, kept out of the testable descriptor model. */
+private fun quickActionIcon(id: QuickActionId): ImageVector = when (id) {
+    QuickActionId.QIBLA -> Icons.Rounded.Explore
+    QuickActionId.SCHEDULE -> Icons.Rounded.CalendarMonth
+    QuickActionId.SHARE -> Icons.Rounded.Share
+}
+
 private fun shareTodaySchedule(
     context: Context,
     city: City,
