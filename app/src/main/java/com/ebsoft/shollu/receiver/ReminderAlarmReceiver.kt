@@ -10,12 +10,11 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.ebsoft.shollu.R
-import com.ebsoft.shollu.data.preferences.SholluPreferences
+import com.ebsoft.shollu.data.db.SholluDatabase
 import com.ebsoft.shollu.service.VibrationAlarmService
 import com.ebsoft.shollu.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class ReminderAlarmReceiver : BroadcastReceiver() {
@@ -34,78 +33,91 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val reminderId = intent.getLongExtra(EXTRA_REMINDER_ID, 0)
-        val title = intent.getStringExtra(EXTRA_REMINDER_TITLE) ?: "Agenda Shollu"
-        val desc = intent.getStringExtra(EXTRA_REMINDER_DESC) ?: "Waktunya menjalankan agenda ibadah sunnah."
-        // Fail-quiet: a malformed intent must not trigger the 45s vibration service.
-        val isMaxVibration = intent.getBooleanExtra(EXTRA_IS_MAX_VIBRATION, false)
+        val fallbackTitle = intent.getStringExtra(EXTRA_REMINDER_TITLE) ?: "Agenda Shollu"
+        val fallbackDesc = intent.getStringExtra(EXTRA_REMINDER_DESC) ?: "Waktunya menjalankan agenda ibadah sunnah."
 
-        createNotificationChannel(context)
-
-        val mainIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val mainPendingIntent = PendingIntent.getActivity(
-            context,
-            reminderId.toInt(),
-            mainIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_prayer)
-            .setContentTitle(title)
-            .setContentText(desc)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(mainPendingIntent)
-            .setAutoCancel(true)
-            // The v2 channel is vibration-less and the nudge service always runs (below),
-            // so the notification itself must be silent — one haptic source, never two.
-            .setSilent(true)
-            .build()
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify((3000 + reminderId).toInt(), notification)
-
-        // Haptic: ALWAYS the nudge service — with the v2 channel vibration-less, this is
-        // the only haptic a reminder gets, so it must not be gated behind the intensity
-        // preference. isMaxVibration selects the intensity (max pattern vs gentle).
-        val serviceIntent = Intent(context, VibrationAlarmService::class.java).apply {
-            action = VibrationAlarmService.ACTION_START_VIBRATION
-            putExtra(VibrationAlarmService.EXTRA_PRAYER_NAME, title)
-            putExtra(VibrationAlarmService.EXTRA_PRAYER_TIME, "")
-            putExtra(VibrationAlarmService.EXTRA_IS_PRE_PRAYER, false)
-            // Reminders are nudges: one short burst, not the 45s adzan-length loop.
-            putExtra(VibrationAlarmService.EXTRA_IS_NUDGE, true)
-            // Per-reminder intensity, not the global preference.
-            putExtra(VibrationAlarmService.EXTRA_INTENSITY_MAX, isMaxVibration)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(serviceIntent)
-        } else {
-            context.startService(serviceIntent)
-        }
-
-        // Reschedule next recurrence in background with goAsync() lifecycle protection
+        // Verify the reminder still exists and is enabled before notifying/vibrating, then
+        // handle ONCE disabling or next-recurrence scheduling in the same goAsync() block.
         val pendingResult = goAsync()
-        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        val scope = CoroutineScope(Dispatchers.IO)
+        scope.launch {
             try {
-                val db = com.ebsoft.shollu.data.db.SholluDatabase.getDatabase(context, scope)
+                val db = SholluDatabase.getDatabase(context, scope)
                 val reminder = db.reminderDao().getReminderById(reminderId)
-                if (reminder != null && reminder.isEnabled) {
-                    if (reminder.daysOfWeek.isOnce) {
-                        // Locked (with the batch rescheduler) so a concurrent city-change
-                        // reschedule cannot re-arm this one-shot after we disable it.
-                        ReminderAlarmScheduler.disableFiredOnceReminder(context, reminder)
-                    } else {
-                        // Recur in the CURRENT city's frame: the offset is re-read inside the
-                        // scheduler's lock at arm time, so reminders follow city changes — the
-                        // same frame the Scheduler screen labels the times with.
-                        ReminderAlarmScheduler.scheduleReminder(context, reminder)
+                if (!ReminderAlarmScheduler.isReminderActive(reminder)) {
+                    if (reminderId > 0L) {
+                        ReminderAlarmScheduler.cancelReminder(context, reminderId)
                     }
+                    return@launch
+                }
+
+                val activeReminder = reminder!!
+                val title = activeReminder.title.ifBlank { fallbackTitle }
+                val desc = activeReminder.description.ifBlank { fallbackDesc }
+                val isMaxVibration = activeReminder.isMaxVibration
+
+                createNotificationChannel(context)
+
+                val mainIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val mainPendingIntent = PendingIntent.getActivity(
+                    context,
+                    activeReminder.id.toInt(),
+                    mainIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification_prayer)
+                    .setContentTitle(title)
+                    .setContentText(desc)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setContentIntent(mainPendingIntent)
+                    .setAutoCancel(true)
+                    // The v2 channel is vibration-less and the nudge service always runs (below),
+                    // so the notification itself must be silent — one haptic source, never two.
+                    .setSilent(true)
+                    .build()
+
+                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                notificationManager.notify((3000 + activeReminder.id).toInt(), notification)
+
+                // Haptic: ALWAYS the nudge service — with the v2 channel vibration-less, this is
+                // the only haptic a reminder gets, so it must not be gated behind the intensity
+                // preference. isMaxVibration selects the intensity (max pattern vs gentle).
+                val serviceIntent = Intent(context, VibrationAlarmService::class.java).apply {
+                    action = VibrationAlarmService.ACTION_START_VIBRATION
+                    putExtra(VibrationAlarmService.EXTRA_PRAYER_NAME, title)
+                    putExtra(VibrationAlarmService.EXTRA_PRAYER_TIME, "")
+                    putExtra(VibrationAlarmService.EXTRA_IS_PRE_PRAYER, false)
+                    // Reminders are nudges: one short burst, not the 45s adzan-length loop.
+                    putExtra(VibrationAlarmService.EXTRA_IS_NUDGE, true)
+                    // Per-reminder intensity, not the global preference.
+                    putExtra(VibrationAlarmService.EXTRA_INTENSITY_MAX, isMaxVibration)
+                }
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(serviceIntent)
+                    } else {
+                        context.startService(serviceIntent)
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                if (activeReminder.daysOfWeek.isOnce) {
+                    // Locked (with the batch rescheduler) so a concurrent city-change
+                    // reschedule cannot re-arm this one-shot after we disable it.
+                    ReminderAlarmScheduler.disableFiredOnceReminder(context, activeReminder)
+                } else {
+                    // Recur in the CURRENT city's frame: the offset is re-read inside the
+                    // scheduler's lock at arm time, so reminders follow city changes — the
+                    // same frame the Scheduler screen labels the times with.
+                    ReminderAlarmScheduler.scheduleReminder(context, activeReminder)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()

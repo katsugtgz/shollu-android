@@ -425,7 +425,7 @@ private fun LazyListScope.scheduleAndVerseItems(
             val type = DAILY_PRAYER_ORDER[index]
             val formatted = times.displayTime(type)
             val isNext = index == nextIndex
-            val isValid = times.isValidMajor(type)
+            val isValid = isPrayerSlotValid(times, type)
             val slotStatus = prayerSlotStatus(
                 type = type,
                 slotTime = times.getTimeFor(type),

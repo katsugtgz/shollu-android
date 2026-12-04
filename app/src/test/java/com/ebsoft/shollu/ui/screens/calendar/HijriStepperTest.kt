@@ -3,7 +3,10 @@ package com.ebsoft.shollu.ui.screens.calendar
 import com.ebsoft.shollu.data.model.HijriDate
 import com.ebsoft.shollu.engine.HijriCalendarHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class HijriStepperTest {
 
@@ -44,5 +47,29 @@ class HijriStepperTest {
         val leapDzulhijjah = HijriDate(30, 12, "Dzulhijjah", 1445)
         assertEquals(HijriDate(29, 12, "Dzulhijjah", 1446), stepHijriYears(leapDzulhijjah, +1))
         assertEquals(HijriDate(10, 1, "Muharram", 1), stepHijriYears(HijriDate(10, 1, "Muharram", 1), -5))
+    }
+
+    @Test
+    fun testConverterGregorianBoundsAlignSteppersWithPickerYearRange() {
+        val minDate = CONVERTER_MIN_GREGORIAN_DATE
+        val maxDate = CONVERTER_MAX_GREGORIAN_DATE
+
+        assertEquals(LocalDate.of(1900, 1, 1), minDate)
+        assertEquals(LocalDate.of(2100, 12, 31), maxDate)
+        assertEquals(minDate, clampConverterGregorianDate(LocalDate.of(1899, 12, 31)))
+        assertEquals(maxDate, clampConverterGregorianDate(LocalDate.of(2101, 1, 1)))
+
+        val midDate = LocalDate.of(2026, 12, 4)
+        assertEquals(midDate, clampConverterGregorianDate(midDate))
+        assertEquals(LocalDate.of(2026, 12, 3), stepConverterGregorianDays(midDate, -1L))
+        assertEquals(LocalDate.of(2026, 12, 5), stepConverterGregorianDays(midDate, +1L))
+
+        assertFalse(canStepConverterGregorianDays(minDate, -1L))
+        assertTrue(canStepConverterGregorianDays(minDate, +1L))
+        assertEquals(minDate, stepConverterGregorianDays(minDate, -1L))
+
+        assertTrue(canStepConverterGregorianDays(maxDate, -1L))
+        assertFalse(canStepConverterGregorianDays(maxDate, +1L))
+        assertEquals(maxDate, stepConverterGregorianDays(maxDate, +1L))
     }
 }

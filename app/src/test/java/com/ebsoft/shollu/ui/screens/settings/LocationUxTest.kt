@@ -100,6 +100,25 @@ class LocationUxTest {
         assertEquals(true, cityTapCommitsImmediately(gpsFixPending = false))
     }
 
+    @Test
+    fun testScrollResetTriggersOnlyOnNonBlankToBlankQueryTransition() {
+        assertEquals(true, shouldResetCityListScrollOnQueryChange("bandung", ""))
+        assertEquals(true, shouldResetCityListScrollOnQueryChange("bandung", "   "))
+        assertEquals(false, shouldResetCityListScrollOnQueryChange("", ""))
+        assertEquals(false, shouldResetCityListScrollOnQueryChange("", "bandung"))
+        assertEquals(false, shouldResetCityListScrollOnQueryChange("band", "bandung"))
+    }
+
+    @Test
+    fun testGpsButtonSemanticsRetainLabelAndPendingStatusOnCompactLayout() {
+        assertEquals("Deteksi GPS", gpsButtonContentDescription(compact = true))
+        assertEquals(null, gpsButtonContentDescription(compact = false))
+
+        assertEquals(null, gpsButtonStateDescription(compact = true, gpsFixPending = false))
+        assertEquals("Mendeteksi GPS…", gpsButtonStateDescription(compact = true, gpsFixPending = true))
+        assertEquals(null, gpsButtonStateDescription(compact = false, gpsFixPending = true))
+    }
+
     private fun jakarta() = City(
         id = 1,
         name = "Jakarta (DKI Jakarta)",

@@ -40,6 +40,16 @@ import java.time.format.DateTimeFormatter
 /** Glance resolves the system dark mode at render time between the day and night colors. */
 private fun dayNight(day: Color, night: Color) = androidx.glance.color.ColorProvider(day, night)
 
+/**
+ * Highlights one of today's displayed mini-rows only when the next prayer target falls on
+ * today (never highlighting today's slot when the target has rolled over to tomorrow).
+ */
+internal fun isWidgetPrayerHighlighted(
+    rowType: PrayerType,
+    nextPrayerType: PrayerType,
+    nextPrayerIsTomorrow: Boolean
+): Boolean = !nextPrayerIsTomorrow && nextPrayerType == rowType
+
 class SholluAppWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -153,15 +163,15 @@ class SholluAppWidget : GlanceAppWidget() {
                     modifier = GlanceModifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    PrayerMiniItem(palette, "Sub", prayerTimes.displayTime(PrayerType.SUBUH), nextPrayerType == PrayerType.SUBUH)
+                    PrayerMiniItem(palette, "Sub", prayerTimes.displayTime(PrayerType.SUBUH), isWidgetPrayerHighlighted(PrayerType.SUBUH, nextPrayerType, nextPrayerIsTomorrow))
                     Spacer(modifier = GlanceModifier.width(10.dp))
-                    PrayerMiniItem(palette, "Dzu", prayerTimes.displayTime(PrayerType.DZUHUR), nextPrayerType == PrayerType.DZUHUR)
+                    PrayerMiniItem(palette, "Dzu", prayerTimes.displayTime(PrayerType.DZUHUR), isWidgetPrayerHighlighted(PrayerType.DZUHUR, nextPrayerType, nextPrayerIsTomorrow))
                     Spacer(modifier = GlanceModifier.width(10.dp))
-                    PrayerMiniItem(palette, "Ash", prayerTimes.displayTime(PrayerType.ASHAR), nextPrayerType == PrayerType.ASHAR)
+                    PrayerMiniItem(palette, "Ash", prayerTimes.displayTime(PrayerType.ASHAR), isWidgetPrayerHighlighted(PrayerType.ASHAR, nextPrayerType, nextPrayerIsTomorrow))
                     Spacer(modifier = GlanceModifier.width(10.dp))
-                    PrayerMiniItem(palette, "Mag", prayerTimes.displayTime(PrayerType.MAGHRIB), nextPrayerType == PrayerType.MAGHRIB)
+                    PrayerMiniItem(palette, "Mag", prayerTimes.displayTime(PrayerType.MAGHRIB), isWidgetPrayerHighlighted(PrayerType.MAGHRIB, nextPrayerType, nextPrayerIsTomorrow))
                     Spacer(modifier = GlanceModifier.width(10.dp))
-                    PrayerMiniItem(palette, "Isy", prayerTimes.displayTime(PrayerType.ISYA), nextPrayerType == PrayerType.ISYA)
+                    PrayerMiniItem(palette, "Isy", prayerTimes.displayTime(PrayerType.ISYA), isWidgetPrayerHighlighted(PrayerType.ISYA, nextPrayerType, nextPrayerIsTomorrow))
                 }
             }
         }

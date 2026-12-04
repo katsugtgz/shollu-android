@@ -5,7 +5,10 @@ import com.ebsoft.shollu.data.db.entity.DaysOfWeek
 import com.ebsoft.shollu.data.db.entity.ReminderEntity
 import com.ebsoft.shollu.data.db.entity.ReminderType
 import com.ebsoft.shollu.engine.HijriCalendarHelper
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -154,6 +157,46 @@ class ReminderPresetScheduleTest {
             hijriAdjustment = -1
         ) { null }
         assertNotEquals(day13.atTime(20, 0), withAdj)
+    }
+
+    @Test
+    fun testIsReminderActiveRejectsMissingAndDisabledRows() {
+        assertFalse(ReminderAlarmScheduler.isReminderActive(null))
+        assertFalse(ReminderAlarmScheduler.isReminderActive(tahajjud().copy(id = 42, isEnabled = false)))
+        assertTrue(ReminderAlarmScheduler.isReminderActive(tahajjud().copy(id = 42, isEnabled = true)))
+    }
+
+    @Test
+    fun testResolveActiveReminderForScheduleCancelsMissingOrDisabledAndReturnsFreshRow() = runTest {
+        val cancelledIds = mutableListOf<Long>()
+
+        val missingResult = ReminderAlarmScheduler.resolveActiveReminderForSchedule(
+            reminderId = 7L,
+            fetchCurrent = { null },
+            onInactive = { cancelledIds.add(it) }
+        )
+        assertNull(missingResult)
+        assertEquals(listOf(7L), cancelledIds)
+
+        cancelledIds.clear()
+        val disabled = tahajjud().copy(id = 8L, isEnabled = false)
+        val disabledResult = ReminderAlarmScheduler.resolveActiveReminderForSchedule(
+            reminderId = 8L,
+            fetchCurrent = { disabled },
+            onInactive = { cancelledIds.add(it) }
+        )
+        assertNull(disabledResult)
+        assertEquals(listOf(8L), cancelledIds)
+
+        cancelledIds.clear()
+        val freshEnabled = tahajjud().copy(id = 9L, title = "Updated", isEnabled = true)
+        val activeResult = ReminderAlarmScheduler.resolveActiveReminderForSchedule(
+            reminderId = 9L,
+            fetchCurrent = { freshEnabled },
+            onInactive = { cancelledIds.add(it) }
+        )
+        assertEquals(freshEnabled, activeResult)
+        assertTrue(cancelledIds.isEmpty())
     }
 
     private fun tahajjud(): ReminderEntity = ReminderEntity(

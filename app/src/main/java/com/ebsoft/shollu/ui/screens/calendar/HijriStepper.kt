@@ -2,6 +2,25 @@ package com.ebsoft.shollu.ui.screens.calendar
 
 import com.ebsoft.shollu.data.model.HijriDate
 import com.ebsoft.shollu.engine.HijriCalendarHelper
+import java.time.LocalDate
+
+val CONVERTER_YEAR_RANGE: IntRange = 1900..2100
+val CONVERTER_MIN_GREGORIAN_DATE: LocalDate = LocalDate.of(CONVERTER_YEAR_RANGE.first, 1, 1)
+val CONVERTER_MAX_GREGORIAN_DATE: LocalDate = LocalDate.of(CONVERTER_YEAR_RANGE.last, 12, 31)
+
+fun clampConverterGregorianDate(date: LocalDate): LocalDate = when {
+    date.isBefore(CONVERTER_MIN_GREGORIAN_DATE) -> CONVERTER_MIN_GREGORIAN_DATE
+    date.isAfter(CONVERTER_MAX_GREGORIAN_DATE) -> CONVERTER_MAX_GREGORIAN_DATE
+    else -> date
+}
+
+fun stepConverterGregorianDays(date: LocalDate, deltaDays: Long): LocalDate =
+    clampConverterGregorianDate(clampConverterGregorianDate(date).plusDays(deltaDays))
+
+fun canStepConverterGregorianDays(date: LocalDate, deltaDays: Long): Boolean {
+    val bounded = clampConverterGregorianDate(date)
+    return stepConverterGregorianDays(bounded, deltaDays) != bounded
+}
 
 /**
  * Pure Hijri calendar stepping helpers used by the Date Converter tab.

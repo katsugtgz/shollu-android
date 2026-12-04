@@ -30,6 +30,12 @@ fun prayerSlotStatus(
     else -> PrayerSlotStatus.UPCOMING
 }
 
+/** True when a daily schedule row holds a valid solar time (Imsak tracks Subuh). */
+fun isPrayerSlotValid(times: PrayerTimes, type: PrayerType): Boolean = when (type) {
+    PrayerType.IMSAK -> times.isSubuhValid
+    else -> times.isValidMajor(type)
+}
+
 /** True for the five obligatory daily prayers; false for informational/sunnah markers. */
 fun isObligatoryPrayer(type: PrayerType): Boolean = type.isMajorPrayer
 

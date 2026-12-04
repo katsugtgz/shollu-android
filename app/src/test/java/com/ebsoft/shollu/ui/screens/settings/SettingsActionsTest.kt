@@ -32,6 +32,7 @@ class SettingsActionsTest {
         fun service(op: String) = events.add("service:$op")
         fun permission(op: String) = events.add("permission:$op")
         fun repair(outcome: String) = events.add("repair:$outcome")
+        fun healthRefresh() = events.add("healthRefresh")
     }
 
     /** Mutable mirror of the DataStore keys the matrix writes, for clamping assertions. */
@@ -50,7 +51,8 @@ class SettingsActionsTest {
     private class Harness(
         val recorder: Recorder = Recorder(),
         /** Outcome the injected repair seam returns (recorded through the same [Recorder]). */
-        var repairResult: RepairOutcome = RepairOutcome.Success
+        var repairResult: RepairOutcome = RepairOutcome.Success,
+        private val recordScheduleUpdates: Boolean = false
     ) {
         var overlayGranted = true
         var failNextWrite = false
@@ -133,6 +135,9 @@ class SettingsActionsTest {
                     }
                 )
                 repairResult
+            },
+            onAlarmScheduleUpdated = {
+                if (recordScheduleUpdates) recorder.healthRefresh()
             }
         )
     }
@@ -439,5 +444,48 @@ class SettingsActionsTest {
             listOf("repair:Failure"),
             h.recorder.events
         )
+    }
+
+    @Test
+    fun testAlarmHealthRefreshRunsOnlyAfterRescheduleCompletes() = runTest {
+        val h = Harness(recordScheduleUpdates = true)
+        val rescheduleEntered = CompletableDeferred<Unit>()
+        val releaseReschedule = CompletableDeferred<Unit>()
+        h.rescheduleHook = {
+            rescheduleEntered.complete(Unit)
+            releaseReschedule.await()
+        }
+
+        val job = launch { h.actions.setCalculationMethod(CalculationMethod.MUSLIM_WORLD_LEAGUE) }
+        rescheduleEntered.await()
+        assertEquals(listOf("write:method=MUSLIM_WORLD_LEAGUE"), h.recorder.events)
+
+        releaseReschedule.complete(Unit)
+        job.join()
+        assertEquals(
+            listOf("write:method=MUSLIM_WORLD_LEAGUE", "reschedule", "healthRefresh", "widget"),
+            h.recorder.events
+        )
+
+        h.rescheduleHook = {}
+        h.recorder.events.clear()
+        h.actions.setAsrJuristic(AsrJuristic.HANAFI)
+        h.actions.changeIhtiyat(delta = +1)
+        h.actions.setPrePrayerAlert(enabled = false, minutes = 10)
+        assertEquals(
+            listOf(
+                "write:asr:HANAFI", "reschedule", "healthRefresh", "widget",
+                "write:ihtiyat=3", "reschedule", "healthRefresh", "widget",
+                "write:prePrayer=false/10", "reschedule", "healthRefresh"
+            ),
+            h.recorder.events
+        )
+
+        h.recorder.events.clear()
+        h.actions.changeHijriAdjustment(delta = +1)
+        h.actions.setMaxVibration(false)
+        h.actions.setThemeMode(ThemeMode.NAVY)
+        h.actions.setOngoingNotification(true)
+        assertFalse(h.recorder.events.contains("healthRefresh"))
     }
 }

@@ -14,23 +14,45 @@ data class ThemePalettePreview(
 )
 
 /** Returns representative swatch colors and a short Indonesian tagline for [mode]. */
-fun themePalettePreview(mode: ThemeMode): ThemePalettePreview = when (mode) {
-    ThemeMode.EMERALD -> ThemePalettePreview(
-        mode = mode,
-        primary = EmeraldPrimary,
-        secondary = EmeraldSecondaryContainer,
-        tertiary = EmeraldGold,
-        surface = EmeraldSurface,
-        tagline = "Zamrud klasik dengan aksen emas"
-    )
-    ThemeMode.NAVY -> ThemePalettePreview(
-        mode = mode,
-        primary = NavyPrimary,
-        secondary = NavySecondaryContainer,
-        tertiary = NavyGold,
-        surface = NavySurface,
-        tagline = "Biru malam elegan & emas kerajaan"
-    )
+fun themePalettePreview(mode: ThemeMode, darkTheme: Boolean = false): ThemePalettePreview = when (mode) {
+    ThemeMode.EMERALD -> if (darkTheme) {
+        ThemePalettePreview(
+            mode = mode,
+            primary = DarkPrimary,
+            secondary = DarkSecondaryContainer,
+            tertiary = EmeraldGold,
+            surface = DarkSurface,
+            tagline = "Zamrud klasik dengan aksen emas"
+        )
+    } else {
+        ThemePalettePreview(
+            mode = mode,
+            primary = EmeraldPrimary,
+            secondary = EmeraldSecondaryContainer,
+            tertiary = EmeraldGold,
+            surface = EmeraldSurface,
+            tagline = "Zamrud klasik dengan aksen emas"
+        )
+    }
+    ThemeMode.NAVY -> if (darkTheme) {
+        ThemePalettePreview(
+            mode = mode,
+            primary = DarkPrimary,
+            secondary = DarkSecondaryContainer,
+            tertiary = EmeraldGold,
+            surface = DarkSurface,
+            tagline = "Biru malam elegan & emas kerajaan"
+        )
+    } else {
+        ThemePalettePreview(
+            mode = mode,
+            primary = NavyPrimary,
+            secondary = NavySecondaryContainer,
+            tertiary = NavyGold,
+            surface = NavySurface,
+            tagline = "Biru malam elegan & emas kerajaan"
+        )
+    }
     ThemeMode.AMOLED -> ThemePalettePreview(
         mode = mode,
         primary = AmoledPrimary,
@@ -39,12 +61,23 @@ fun themePalettePreview(mode: ThemeMode): ThemePalettePreview = when (mode) {
         surface = AmoledBackground,
         tagline = "Selalu gelap · hemat layar OLED"
     )
-    ThemeMode.DYNAMIC -> ThemePalettePreview(
-        mode = mode,
-        primary = EmeraldPrimary,
-        secondary = EmeraldPrimaryContainer,
-        tertiary = EmeraldTertiary,
-        surface = EmeraldSurfaceContainerHigh,
-        tagline = "Mengikuti warna wallpaper Android"
-    )
+    ThemeMode.DYNAMIC -> if (darkTheme) {
+        ThemePalettePreview(
+            mode = mode,
+            primary = DarkPrimary,
+            secondary = DarkPrimaryContainer,
+            tertiary = EmeraldGold,
+            surface = DarkSurfaceContainerHigh,
+            tagline = "Mengikuti warna wallpaper Android"
+        )
+    } else {
+        ThemePalettePreview(
+            mode = mode,
+            primary = EmeraldPrimary,
+            secondary = EmeraldPrimaryContainer,
+            tertiary = EmeraldTertiary,
+            surface = EmeraldSurfaceContainerHigh,
+            tagline = "Mengikuti warna wallpaper Android"
+        )
+    }
 }

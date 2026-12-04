@@ -197,7 +197,46 @@ fun SettingsScreen(
     var isHealthExpanded by remember { mutableStateOf(false) }
     var isHealthRepairing by remember { mutableStateOf(false) }
 
-    val actions = remember(preferences, context) {
+    val evaluateAlarmHealth = remember(context, preferences) {
+        { AlarmHealthProbes.evaluateNow(context, preferences) }
+    }
+
+    fun launchSetting(block: suspend () -> Unit) {
+        settingsScope.launch(Dispatchers.IO) { block() }
+    }
+
+    val healthRefreshMutex = remember { Mutex() }
+
+    fun performHealthRefresh(clearOutcome: Boolean = true) {
+        val report = evaluateAlarmHealth()
+        if (report != null) {
+            healthReport = report
+            isHealthRefreshFailed = false
+            if (clearOutcome) {
+                healthRepairOutcome = null
+            }
+        } else {
+            isHealthRefreshFailed = true
+        }
+    }
+
+    fun refreshAlarmHealth(force: Boolean = false, clearOutcome: Boolean = true) {
+        if (healthRefreshMutex.tryLock()) {
+            launchSetting {
+                try {
+                    performHealthRefresh(clearOutcome)
+                } finally {
+                    healthRefreshMutex.unlock()
+                }
+            }
+        } else if (force) {
+            launchSetting {
+                healthRefreshMutex.withLock { performHealthRefresh(clearOutcome) }
+            }
+        }
+    }
+
+    val actions = remember(preferences, context, settingsScope) {
         SettingsActions(
             mutations = object : SettingsMutations {
                 override suspend fun updateCalculationMethod(method: CalculationMethod) =
@@ -282,13 +321,11 @@ fun SettingsScreen(
                     )
                 )
             },
-            runAlarmRepair = { AlarmHealthProbes.runRepair(context) }
+            runAlarmRepair = { AlarmHealthProbes.runRepair(context) },
+            onAlarmScheduleUpdated = { refreshAlarmHealth(force = true, clearOutcome = false) }
         )
     }
 
-    val evaluateAlarmHealth = remember(context, preferences) {
-        { AlarmHealthProbes.evaluateNow(context, preferences) }
-    }
     val openExactAlarmSettings = remember(context) {
         {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -304,41 +341,6 @@ fun SettingsScreen(
     }
     val openAppInfoSettings = remember(context) {
         { context.startActivity(appDetailsSettingsIntent(context.packageName)) }
-    }
-
-    fun launchSetting(block: suspend () -> Unit) {
-        settingsScope.launch(Dispatchers.IO) { block() }
-    }
-
-    val healthRefreshMutex = remember { Mutex() }
-
-    fun performHealthRefresh(clearOutcome: Boolean = true) {
-        val report = evaluateAlarmHealth()
-        if (report != null) {
-            healthReport = report
-            isHealthRefreshFailed = false
-            if (clearOutcome) {
-                healthRepairOutcome = null
-            }
-        } else {
-            isHealthRefreshFailed = true
-        }
-    }
-
-    fun refreshAlarmHealth(force: Boolean = false, clearOutcome: Boolean = true) {
-        if (healthRefreshMutex.tryLock()) {
-            launchSetting {
-                try {
-                    performHealthRefresh(clearOutcome)
-                } finally {
-                    healthRefreshMutex.unlock()
-                }
-            }
-        } else if (force) {
-            launchSetting {
-                healthRefreshMutex.withLock { performHealthRefresh(clearOutcome) }
-            }
-        }
     }
 
     fun launchAlarmRepair() {
@@ -700,9 +702,9 @@ fun SettingsScreen(
 
 @Composable
 private fun rememberResolvedThemePreview(mode: ThemeMode): ThemePalettePreview {
-    val base = remember(mode) { themePalettePreview(mode) }
-    val context = LocalContext.current
     val isSystemDark = isSystemInDarkTheme()
+    val base = remember(mode, isSystemDark) { themePalettePreview(mode, darkTheme = isSystemDark) }
+    val context = LocalContext.current
     return if (mode == ThemeMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val dynamicScheme = remember(context, isSystemDark) {
             if (isSystemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

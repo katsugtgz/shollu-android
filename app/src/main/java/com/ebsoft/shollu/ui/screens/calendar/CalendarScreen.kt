@@ -770,7 +770,7 @@ private fun DateConverterView(
     bottomInset: Dp,
     onOpenEventsTab: () -> Unit
 ) {
-    var gregDate by remember { mutableStateOf(cityToday) }
+    var gregDate by remember { mutableStateOf(clampConverterGregorianDate(cityToday)) }
     var hijriToGregorian by remember { mutableStateOf(false) }
     var selectedHijri by remember {
         mutableStateOf(HijriCalendarHelper.gregorianToHijri(cityToday, hijriAdjustment))
@@ -780,7 +780,7 @@ private fun DateConverterView(
 
     LaunchedEffect(cityToday, hijriAdjustment) {
         if (followToday) {
-            gregDate = cityToday
+            gregDate = clampConverterGregorianDate(cityToday)
             selectedHijri = HijriCalendarHelper.gregorianToHijri(cityToday, hijriAdjustment)
         }
     }
@@ -802,9 +802,13 @@ private fun DateConverterView(
         }
     }
     val isAyyamulBidh = remember(activeHijri) { HijriCalendarHelper.isAyyamulBidh(activeHijri) }
-    val monthEvents = remember(activeHijri.month, activeGregorian, hijriAdjustment) {
-        val inMonth = upcomingIslamicEvents(cityToday, hijriAdjustment)
-            .filter { it.event.hijriMonth == activeHijri.month }
+    val monthEvents = remember(activeHijri.year, activeHijri.month, cityToday, hijriAdjustment) {
+        val inMonth = islamicEventsForHijriMonth(
+            hijriYear = activeHijri.year,
+            hijriMonth = activeHijri.month,
+            today = cityToday,
+            hijriAdjustment = hijriAdjustment
+        )
         if (inMonth.isNotEmpty()) {
             inMonth to true
         } else {
@@ -857,7 +861,7 @@ private fun DateConverterView(
                         TextButton(
                             onClick = {
                                 followToday = true
-                                gregDate = cityToday
+                                gregDate = clampConverterGregorianDate(cityToday)
                                 selectedHijri = HijriCalendarHelper.gregorianToHijri(cityToday, hijriAdjustment)
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -916,6 +920,8 @@ private fun DateConverterView(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (!hijriToGregorian) {
+                    val canStepPrev = canStepConverterGregorianDays(gregDate, -1L)
+                    val canStepNext = canStepConverterGregorianDays(gregDate, +1L)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -923,8 +929,9 @@ private fun DateConverterView(
                         FilledTonalButton(
                             onClick = {
                                 followToday = false
-                                gregDate = gregDate.minusDays(1)
+                                gregDate = stepConverterGregorianDays(gregDate, -1L)
                             },
+                            enabled = canStepPrev,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier
@@ -945,8 +952,9 @@ private fun DateConverterView(
                         FilledTonalButton(
                             onClick = {
                                 followToday = false
-                                gregDate = gregDate.plusDays(1)
+                                gregDate = stepConverterGregorianDays(gregDate, +1L)
                             },
+                            enabled = canStepNext,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier
@@ -1055,11 +1063,13 @@ private fun DateConverterView(
                     if (!hijriToGregorian) {
                         selectedHijri = HijriCalendarHelper.gregorianToHijri(gregDate, hijriAdjustment)
                     } else {
-                        gregDate = HijriCalendarHelper.hijriToGregorian(
-                            hDay = selectedHijri.day,
-                            hMonth = selectedHijri.month,
-                            hYear = selectedHijri.year,
-                            dayAdjustment = hijriAdjustment
+                        gregDate = clampConverterGregorianDate(
+                            HijriCalendarHelper.hijriToGregorian(
+                                hDay = selectedHijri.day,
+                                hMonth = selectedHijri.month,
+                                hYear = selectedHijri.year,
+                                dayAdjustment = hijriAdjustment
+                            )
                         )
                     }
                     hijriToGregorian = !hijriToGregorian
@@ -1174,15 +1184,21 @@ private fun DateConverterView(
     }
 
     if (showDatePicker) {
-        val initialMillis = gregDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val boundedGregDate = clampConverterGregorianDate(gregDate)
+        val initialMillis = boundedGregDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis,
+            yearRange = CONVERTER_YEAR_RANGE
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 Button(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
                         followToday = false
-                        gregDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                        gregDate = clampConverterGregorianDate(
+                            Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                        )
                     }
                     showDatePicker = false
                 }) {

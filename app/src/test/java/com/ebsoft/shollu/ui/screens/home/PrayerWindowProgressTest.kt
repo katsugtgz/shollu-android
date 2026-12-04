@@ -100,6 +100,34 @@ class PrayerWindowProgressTest {
     }
 
     @Test
+    fun testPolarInvalidImsakFollowsSubuhValidityAndNeverMarksPassed() {
+        val polarDay = sampleDay(
+            date = LocalDate.of(2026, 6, 21),
+            isSubuhValid = false,
+            isIsyaValid = false
+        ).copy(imsak = LocalTime.MIDNIGHT, subuh = LocalTime.MIDNIGHT, isya = LocalTime.MIDNIGHT)
+
+        assertTrue(!isPrayerSlotValid(polarDay, PrayerType.IMSAK))
+        assertTrue(!isPrayerSlotValid(polarDay, PrayerType.SUBUH))
+        assertTrue(!isPrayerSlotValid(polarDay, PrayerType.ISYA))
+        assertTrue(isPrayerSlotValid(polarDay, PrayerType.DZUHUR))
+
+        val normalDay = sampleDay(LocalDate.of(2026, 8, 1))
+        assertTrue(isPrayerSlotValid(normalDay, PrayerType.IMSAK))
+
+        assertEquals(
+            PrayerSlotStatus.UPCOMING,
+            prayerSlotStatus(
+                type = PrayerType.IMSAK,
+                slotTime = polarDay.getTimeFor(PrayerType.IMSAK),
+                isValid = isPrayerSlotValid(polarDay, PrayerType.IMSAK),
+                cityNow = LocalTime.of(13, 0),
+                isNext = false
+            )
+        )
+    }
+
+    @Test
     fun testSegmentedGroupPositionDetachesNextSlotCleanlyWithoutJaggedSeams() {
         // 8 slots with nextIndex = 4 (Dzuhur): [0..3], [4] standalone, [5..7]
         assertEquals(0 to 4, prayerSegmentedGroupPosition(index = 0, count = 8, nextIndex = 4))

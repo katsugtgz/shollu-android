@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
             val themeMode by preferences.themeMode.collectAsState(initial = com.ebsoft.shollu.data.model.ThemeMode.EMERALD)
             val appLanguage by preferences.appLanguage.collectAsState(initial = com.ebsoft.shollu.data.model.AppLanguage.INDONESIAN)
             val selectedCity by preferences.selectedCity.collectAsState(initial = City(name = "Jakarta (DKI Jakarta)", province = "DKI Jakarta", country = "Indonesia", latitude = -6.2088, longitude = 106.8456, elevation = 8.0, timezone = 7.0))
+            val isSelectedCityGps by preferences.isSelectedCityGps.collectAsState(initial = false)
             val calculationMethod by preferences.calculationMethod.collectAsState(initial = com.ebsoft.shollu.data.model.CalculationMethod.KEMENAG_RI)
             val asrJuristic by preferences.asrJuristic.collectAsState(initial = com.ebsoft.shollu.data.model.AsrJuristic.STANDARD)
             val ihtiyatMinutes by preferences.ihtiyatMinutes.collectAsState(initial = 2)
@@ -419,6 +420,7 @@ class MainActivity : ComponentActivity() {
                         LocationPickerDialog(
                             cityRepository = cityRepo,
                             selectedCity = selectedCity,
+                            isSelectedCityGps = isSelectedCityGps,
                             onCitySelected = { city ->
                                 // App-owned IO scope (mirrors processLocation): dialog
                                 // dismissal is not blocked and navigating away cannot

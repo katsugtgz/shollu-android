@@ -30,9 +30,44 @@ class IslamicEventsUiTest {
 
     @Test
     fun testCountdownDaysLabelFormatsTodayTomorrowAndFutureDays() {
+        assertEquals("5 hari lalu", countdownDaysLabel(-5))
+        assertEquals("Kemarin", countdownDaysLabel(-1))
         assertEquals("Hari ini", countdownDaysLabel(0))
         assertEquals("Besok", countdownDaysLabel(1))
         assertEquals("14 hari lagi", countdownDaysLabel(14))
+    }
+
+    @Test
+    fun testIslamicEventsForHijriMonthGeneratesActiveYearOccurrences() {
+        val today = LocalDate.of(2026, 12, 4) // 1448 H
+        val pastRamadhan = islamicEventsForHijriMonth(
+            hijriYear = 1445,
+            hijriMonth = 9,
+            today = today,
+            hijriAdjustment = 0
+        )
+        assertEquals(2, pastRamadhan.size)
+        assertEquals(listOf(1, 17), pastRamadhan.map { it.event.hijriDay })
+        assertTrue(pastRamadhan.all { it.nextGregorianDate.year == 2024 })
+        assertTrue(pastRamadhan.all { it.daysUntil < 0 })
+
+        val futureDzulhijjah = islamicEventsForHijriMonth(
+            hijriYear = 1450,
+            hijriMonth = 12,
+            today = today,
+            hijriAdjustment = 0
+        )
+        assertEquals(listOf(1, 8, 9, 10, 11), futureDzulhijjah.map { it.event.hijriDay })
+        assertTrue(futureDzulhijjah.all { it.daysUntil > 0 })
+        assertTrue(futureDzulhijjah.none { it.isNearestUpcoming })
+
+        val emptySafar = islamicEventsForHijriMonth(
+            hijriYear = 1448,
+            hijriMonth = 2,
+            today = today,
+            hijriAdjustment = 0
+        )
+        assertTrue(emptySafar.isEmpty())
     }
 
     @Test

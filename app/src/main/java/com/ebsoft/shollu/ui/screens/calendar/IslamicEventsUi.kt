@@ -22,11 +22,46 @@ private val REDUNDANT_DATE_SUFFIX_REGEX = Regex(
 fun cleanIslamicEventTitle(name: String): String =
     name.replace(REDUNDANT_DATE_SUFFIX_REGEX, "").trim()
 
-/** Formats a non-negative day delta for the Islamic events badge. */
-fun countdownDaysLabel(daysUntil: Int): String = when (daysUntil) {
-    0 -> "Hari ini"
-    1 -> "Besok"
+/** Formats a signed day delta for the Islamic events badge. */
+fun countdownDaysLabel(daysUntil: Int): String = when {
+    daysUntil < -1 -> "${kotlin.math.abs(daysUntil.toLong())} hari lalu"
+    daysUntil == -1 -> "Kemarin"
+    daysUntil == 0 -> "Hari ini"
+    daysUntil == 1 -> "Besok"
     else -> "$daysUntil hari lagi"
+}
+
+/**
+ * Computes every [HijriCalendarHelper.IMPORTANT_EVENTS] entry occurring in [hijriYear]/[hijriMonth],
+ * sorted chronologically by Hijri day ascending.
+ */
+fun islamicEventsForHijriMonth(
+    hijriYear: Int,
+    hijriMonth: Int,
+    today: LocalDate,
+    hijriAdjustment: Int = 0
+): List<UpcomingIslamicEvent> {
+    return HijriCalendarHelper.getEventsForMonth(hijriMonth)
+        .sortedBy { it.hijriDay }
+        .map { event ->
+            val gregorianDate = HijriCalendarHelper.hijriToGregorian(
+                hDay = event.hijriDay,
+                hMonth = hijriMonth,
+                hYear = hijriYear,
+                dayAdjustment = hijriAdjustment
+            )
+            val daysUntil = ChronoUnit.DAYS.between(today, gregorianDate)
+                .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())
+                .toInt()
+            UpcomingIslamicEvent(
+                event = event,
+                cleanTitle = cleanIslamicEventTitle(event.name),
+                hijriDateLabel = "${event.hijriDay} ${HijriCalendarHelper.monthName(hijriMonth)}",
+                nextGregorianDate = gregorianDate,
+                daysUntil = daysUntil,
+                isNearestUpcoming = false
+            )
+        }
 }
 
 /**
