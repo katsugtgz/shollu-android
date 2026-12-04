@@ -27,7 +27,7 @@ buildscript {
             "org.bouncycastle:bcutil-jdk18on:1.85",
             "com.google.protobuf:protobuf-java:3.25.9",
             "com.google.protobuf:protobuf-java-util:3.25.9",
-            "com.google.guava:guava:33.7.1-jre",
+            "com.google.guava:guava:33.7.2-jre",
             "commons-io:commons-io:2.22.0",
             "org.apache.commons:commons-compress:1.28.0",
             // pulled in by commons-compress; alert 58 (< 3.18.0, uncontrolled recursion)
