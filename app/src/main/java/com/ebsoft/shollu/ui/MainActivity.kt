@@ -16,11 +16,27 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.NavHost
@@ -40,10 +56,14 @@ import com.ebsoft.shollu.ui.screens.qibla.QiblaCompassScreen
 import com.ebsoft.shollu.ui.screens.scheduler.SchedulerScreen
 import com.ebsoft.shollu.ui.screens.settings.LocationPickerDialog
 import com.ebsoft.shollu.ui.screens.settings.SettingsScreen
+import com.ebsoft.shollu.ui.screens.settings.formatCoordinates
 import com.ebsoft.shollu.ui.screens.settings.gpsTapLocationDenied
 import com.ebsoft.shollu.ui.screens.settings.notificationGrantIsDenied
 import com.ebsoft.shollu.ui.screens.settings.shouldAutoDetectLocation
+import com.ebsoft.shollu.ui.theme.SholluShortNavigationBar
+import com.ebsoft.shollu.ui.theme.SholluShortNavigationBarItem
 import com.ebsoft.shollu.ui.theme.SholluTheme
+import com.ebsoft.shollu.ui.theme.sholluShortNavigationBarItemColors
 import com.ebsoft.shollu.ui.util.exactAlarmSettingsIntent
 import com.ebsoft.shollu.data.update.InstallResult
 import com.ebsoft.shollu.data.update.UpdateCheck
@@ -161,127 +181,244 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val items = listOf(
-                Screen.Home,
-                Screen.Calendar,
-                Screen.Scheduler,
-                Screen.Qibla,
-                Screen.Settings
-            )
+            val items = remember {
+                listOf(
+                    Screen.Home,
+                    Screen.Calendar,
+                    Screen.Scheduler,
+                    Screen.Qibla,
+                    Screen.Settings
+                )
+            }
+            val configuration = LocalConfiguration.current
+            val useNavigationRail = configuration.screenWidthDp >= 600
 
             SholluTheme(themeMode = themeMode) {
-                Scaffold(
-                    bottomBar = {
-                        val navBackStackEntry by navController.currentBackStackEntryAsState()
-                        val currentRoute = navBackStackEntry?.destination?.route
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = navBackStackEntry?.destination?.route
+                val effectsSpec: FiniteAnimationSpec<Float> = MaterialTheme.motionScheme.defaultEffectsSpec()
 
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 8.dp
-                        ) {
-                            items.forEach { screen ->
-                                val isSelected = currentRoute == screen.route
-                                NavigationBarItem(
-                                    // Decorative icon: the visible label() supplies the
-                                    // accessible destination name — a contentDescription
-                                    // here would make TalkBack announce the tab twice.
-                                    // alwaysShowLabel must stay true: on narrow AVDs M3 can
-                                    // drop unselected labels from the a11y tree (CI release
-                                    // gate looks up text="Pengaturan"; only Beranda remained).
-                                    icon = { Icon(screen.icon, contentDescription = null) },
-                                    label = {
-                                        Text(
-                                            screen.title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    },
-                                    selected = isSelected,
-                                    alwaysShowLabel = true,
-                                    onClick = {
-                                        if (currentRoute != screen.route) {
-                                            navController.navigate(screen.route) {
-                                                popUpTo(Screen.Home.route) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        }
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                val navigateToTab: (Screen) -> Unit = { screen ->
+                    if (currentRoute != screen.route) {
+                        navController.navigate(screen.route) {
+                            popUpTo(Screen.Home.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                }
+
+                Scaffold(
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    bottomBar = {
+                        if (!useNavigationRail) {
+                            SholluShortNavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ) {
+                                val navItemColors = sholluShortNavigationBarItemColors()
+                                items.forEach { screen ->
+                                    val isSelected = currentRoute == screen.route
+                                    SholluShortNavigationBarItem(
+                                        // Decorative icon: visible label() carries the accessible destination name.
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (isSelected) screen.selectedIcon else screen.unselectedIcon,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = screen.title,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.semantics { contentDescription = screen.title }
+                                            )
+                                        },
+                                        selected = isSelected,
+                                        onClick = { navigateToTab(screen) },
+                                        colors = navItemColors
                                     )
-                                )
+                                }
                             }
                         }
                     }
                 ) { innerPadding ->
-                    NavHost(
-                        navController = navController,
-                        startDestination = Screen.Home.route,
-                        modifier = Modifier.padding(innerPadding)
-                    ) {
-                        composable(Screen.Home.route) {
-                            HomeScreen(
-                                prayerRepository = prayerRepo,
-                                selectedCity = selectedCity,
-                                calculationMethod = calculationMethod,
-                                asrJuristic = asrJuristic,
-                                ihtiyatMinutes = ihtiyatMinutes,
-                                customOffsets = customOffsets,
-                                hijriAdjustment = hijriAdjustment,
-                                cachedSchedule = homeScheduleCache,
-                                onScheduleComputed = { homeScheduleCache = it },
-                                onNavigateToQibla = { navController.navigate(Screen.Qibla.route) },
-                                onNavigateToCalendar = { navController.navigate(Screen.Calendar.route) },
-                                onNavigateToLocationPicker = { showLocationPicker = true }
-                            )
+                    val layoutDirection = LocalLayoutDirection.current
+                    val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
+                    val safeTop = safeDrawingPadding.calculateTopPadding()
+                    val safeBottom = safeDrawingPadding.calculateBottomPadding()
+                    val safeStart = safeDrawingPadding.calculateStartPadding(layoutDirection)
+                    val safeEnd = safeDrawingPadding.calculateEndPadding(layoutDirection)
+                    val screenContentPadding = PaddingValues(
+                        start = if (useNavigationRail) 0.dp else safeStart,
+                        top = safeTop,
+                        end = safeEnd,
+                        bottom = if (useNavigationRail) safeBottom else maxOf(innerPadding.calculateBottomPadding(), safeBottom)
+                    )
+
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (useNavigationRail) {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                                modifier = Modifier.fillMaxHeight()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    items.forEach { screen ->
+                                        val isSelected = currentRoute == screen.route
+                                        NavigationRailItem(
+                                            selected = isSelected,
+                                            onClick = { navigateToTab(screen) },
+                                            alwaysShowLabel = true,
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (isSelected) screen.selectedIcon else screen.unselectedIcon,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = screen.title,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.semantics { contentDescription = screen.title }
+                                                )
+                                            },
+                                            colors = NavigationRailItemDefaults.colors(
+                                                selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        composable(Screen.Calendar.route) {
-                            CalendarScreen(
-                                prayerRepository = prayerRepo,
-                                selectedCity = selectedCity,
-                                calculationMethod = calculationMethod,
-                                asrJuristic = asrJuristic,
-                                ihtiyatMinutes = ihtiyatMinutes,
-                                customOffsets = customOffsets,
-                                hijriAdjustment = hijriAdjustment
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = Screen.Home.route,
+                                enterTransition = { fadeIn(animationSpec = effectsSpec) },
+                                exitTransition = { fadeOut(animationSpec = effectsSpec) },
+                                popEnterTransition = { fadeIn(animationSpec = effectsSpec) },
+                                popExitTransition = { fadeOut(animationSpec = effectsSpec) },
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(max = if (useNavigationRail) 1040.dp else 840.dp)
+                                    .fillMaxWidth()
+                            ) {
+                                composable(Screen.Home.route) {
+                                    HomeScreen(
+                                        prayerRepository = prayerRepo,
+                                        selectedCity = selectedCity,
+                                        calculationMethod = calculationMethod,
+                                        asrJuristic = asrJuristic,
+                                        ihtiyatMinutes = ihtiyatMinutes,
+                                        customOffsets = customOffsets,
+                                        hijriAdjustment = hijriAdjustment,
+                                        cachedSchedule = homeScheduleCache,
+                                        onScheduleComputed = { homeScheduleCache = it },
+                                        onNavigateToQibla = { navigateToTab(Screen.Qibla) },
+                                        onNavigateToCalendar = { navigateToTab(Screen.Calendar) },
+                                        onNavigateToLocationPicker = { showLocationPicker = true },
+                                        contentPadding = screenContentPadding
+                                    )
+                                }
 
-                        composable(Screen.Scheduler.route) {
-                            SchedulerScreen(reminderRepository = reminderRepo, selectedCity = selectedCity)
-                        }
+                                composable(Screen.Calendar.route) {
+                                    CalendarScreen(
+                                        prayerRepository = prayerRepo,
+                                        selectedCity = selectedCity,
+                                        calculationMethod = calculationMethod,
+                                        asrJuristic = asrJuristic,
+                                        ihtiyatMinutes = ihtiyatMinutes,
+                                        customOffsets = customOffsets,
+                                        hijriAdjustment = hijriAdjustment,
+                                        contentPadding = screenContentPadding
+                                    )
+                                }
 
-                        composable(Screen.Qibla.route) {
-                            QiblaCompassScreen(selectedCity = selectedCity)
-                        }
+                                composable(Screen.Scheduler.route) {
+                                    SchedulerScreen(
+                                        reminderRepository = reminderRepo,
+                                        selectedCity = selectedCity,
+                                        contentPadding = screenContentPadding
+                                    )
+                                }
 
-                        composable(Screen.Settings.route) {
-                            SettingsScreen(
-                                preferences = preferences,
-                                cityRepository = cityRepo,
-                                selectedCity = selectedCity,
-                                calculationMethod = calculationMethod,
-                                asrJuristic = asrJuristic,
-                                ihtiyatMinutes = ihtiyatMinutes,
-                                hijriAdjustment = hijriAdjustment,
-                                themeMode = themeMode,
-                                appLanguage = appLanguage,
-                                onOpenLocationPicker = { showLocationPicker = true }
-                            )
+                                composable(Screen.Qibla.route) {
+                                    QiblaCompassScreen(
+                                        selectedCity = selectedCity,
+                                        contentPadding = screenContentPadding
+                                    )
+                                }
+
+                                composable(Screen.Settings.route) {
+                                    SettingsScreen(
+                                        preferences = preferences,
+                                        cityRepository = cityRepo,
+                                        selectedCity = selectedCity,
+                                        calculationMethod = calculationMethod,
+                                        asrJuristic = asrJuristic,
+                                        ihtiyatMinutes = ihtiyatMinutes,
+                                        hijriAdjustment = hijriAdjustment,
+                                        themeMode = themeMode,
+                                        appLanguage = appLanguage,
+                                        onOpenLocationPicker = { showLocationPicker = true },
+                                        contentPadding = screenContentPadding
+                                    )
+                                }
+                            }
+
+                            if (safeTop > 0.dp) {
+                                val fadeTail = 10.dp
+                                val scrimHeight = safeTop + fadeTail
+                                val opaqueEndStop = (safeTop / scrimHeight).coerceIn(0.65f, 0.92f)
+                                val bg = MaterialTheme.colorScheme.background
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(scrimHeight)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to bg,
+                                                opaqueEndStop to bg,
+                                                1.0f to Color.Transparent
+                                            )
+                                        )
+                                        .align(Alignment.TopCenter)
+                                )
+                            }
                         }
                     }
 
                     if (showLocationPicker) {
                         LocationPickerDialog(
                             cityRepository = cityRepo,
+                            selectedCity = selectedCity,
                             onCitySelected = { city ->
                                 // App-owned IO scope (mirrors processLocation): dialog
                                 // dismissal is not blocked and navigating away cannot
@@ -336,12 +473,19 @@ class MainActivity : ComponentActivity() {
                     if (showExactAlarmPrompt) {
                         AlertDialog(
                             onDismissRequest = { showExactAlarmPrompt = false },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.AlarmOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
                             title = { Text("Izin alarm tepat", fontWeight = FontWeight.Bold) },
                             text = {
-                                Text("Shollu memerlukan izin alarm tepat agar pengingat sholat berbunyi pada waktunya.")
+                                Text("Shollu memerlukan izin alarm tepat agar pengingat sholat berbunyi tepat pada waktunya.")
                             },
                             confirmButton = {
-                                TextButton(onClick = {
+                                Button(onClick = {
                                     showExactAlarmPrompt = false
                                     requestExactAlarmPermission()
                                 }) { Text("Izinkan") }
@@ -602,7 +746,7 @@ class MainActivity : ComponentActivity() {
                 e.printStackTrace()
             }
 
-            val finalCityName = locality ?: "GPS (${String.format(Locale.US, "%.4f, %.4f", location.latitude, location.longitude)})"
+            val finalCityName = locality ?: "GPS (${formatCoordinates(location.latitude, location.longitude)})"
             val finalCountry = if (countryName.isNotBlank()) countryName else "Koordinat GPS"
 
             val fallbackHours = GpsOffset.deviceFallbackHours()

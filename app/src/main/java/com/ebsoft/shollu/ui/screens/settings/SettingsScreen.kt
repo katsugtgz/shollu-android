@@ -9,28 +9,113 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureInPicture
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ebsoft.shollu.SholluApplication
-import com.ebsoft.shollu.data.model.*
+import com.ebsoft.shollu.data.model.AppLanguage
+import com.ebsoft.shollu.data.model.AsrJuristic
+import com.ebsoft.shollu.data.model.CalculationMethod
+import com.ebsoft.shollu.data.model.City
+import com.ebsoft.shollu.data.model.ThemeMode
 import com.ebsoft.shollu.data.preferences.SholluPreferences
 import com.ebsoft.shollu.data.repository.CityRepository
 import com.ebsoft.shollu.receiver.AlarmScheduler
@@ -40,8 +125,15 @@ import com.ebsoft.shollu.service.VibrationAlarmService
 import com.ebsoft.shollu.ui.screens.settings.health.AlarmHealthProbes
 import com.ebsoft.shollu.ui.screens.settings.health.AlarmHealthReport
 import com.ebsoft.shollu.ui.screens.settings.health.AlarmHealthSection
-import com.ebsoft.shollu.ui.screens.settings.health.RepairOutcome
 import com.ebsoft.shollu.ui.screens.settings.health.RemediationIntent
+import com.ebsoft.shollu.ui.screens.settings.health.RepairOutcome
+import com.ebsoft.shollu.ui.theme.SholluSectionHeader
+import com.ebsoft.shollu.ui.theme.ThemePalettePreview
+import com.ebsoft.shollu.ui.theme.segmentedCardShape
+import com.ebsoft.shollu.ui.theme.sholluHeadlineSmallEmphasized
+import com.ebsoft.shollu.ui.theme.sholluTitleLargeEmphasized
+import com.ebsoft.shollu.ui.theme.tabular
+import com.ebsoft.shollu.ui.theme.themePalettePreview
 import com.ebsoft.shollu.ui.util.appDetailsSettingsIntent
 import com.ebsoft.shollu.ui.util.batteryOptimizationListIntent
 import com.ebsoft.shollu.ui.util.exactAlarmSettingsIntent
@@ -65,12 +157,10 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     appLanguage: AppLanguage,
     onOpenLocationPicker: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    // Settings writes (DataStore + alarm rescheduling) must survive navigating away from this
-    // screen, so they run on the application scope instead of rememberCoroutineScope (which is
-    // cancelled by navigation between the write and the AlarmScheduler reschedule).
     val settingsScope = (context.applicationContext as? SholluApplication)?.applicationScope
         ?: rememberCoroutineScope()
 
@@ -78,7 +168,6 @@ fun SettingsScreen(
     val isMaxVibrationEnabled by preferences.isMaxVibrationEnabled.collectAsState(initial = true)
     val isPrePrayerEnabled by preferences.isPrePrayerAlertEnabled.collectAsState(initial = true)
     val prePrayerMinutes by preferences.prePrayerMinutes.collectAsState(initial = 10)
-    // Truthful dropzone running state, maintained by the service itself.
     val isFloatingDropzoneRunning by FloatingDropzoneService.isRunning.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     var canScheduleExactAlarms by remember { mutableStateOf(true) }
@@ -98,26 +187,16 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var showMethodDialog by remember { mutableStateOf(false) }
-    var showAsrDialog by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
+    var showMethodSheet by remember { mutableStateOf(false) }
+    var showAsrSheet by remember { mutableStateOf(false) }
+    var showThemeSheet by remember { mutableStateOf(false) }
 
-    // Pusat Kesehatan Alarm state. Null report = never probed or the probe failed — the
-    // section then renders the honest "Memeriksa status alarm…" placeholder, never a
-    // fake-healthy state. A refresh never clears the previous report up front, so the card
-    // keeps rendering the old snapshot while the new one is gathered — and when a gather
-    // FAILS the old snapshot is kept for good (only a non-null result replaces it), with
-    // [isHealthRefreshFailed] driving the section's tap-to-retry row instead.
     var healthReport by remember { mutableStateOf<AlarmHealthReport?>(null) }
     var isHealthRefreshFailed by remember { mutableStateOf(false) }
     var healthRepairOutcome by remember { mutableStateOf<RepairOutcome?>(null) }
     var isHealthExpanded by remember { mutableStateOf(false) }
-    // Busy guard for the full repair path: while one repair (+ its trailing re-probe) runs,
-    // further taps on "Perbaiki Jadwal Alarm" are ignored — never two concurrent sweeps.
     var isHealthRepairing by remember { mutableStateOf(false) }
 
-    // Pure mutation matrix (JVM-tested): decide WHICH effects each control triggers; this
-    // composable only supplies the Android plumbing behind the injected seams.
     val actions = remember(preferences, context) {
         SettingsActions(
             mutations = object : SettingsMutations {
@@ -207,10 +286,6 @@ fun SettingsScreen(
         )
     }
 
-    // Pusat Kesehatan Alarm plumbing (Android-touching, injected as lambdas exactly like
-    // SettingsActions' seams): the read-only probe and the three remediation intent openers.
-    // The openers delegate to the shared pure builders in ui/util/SystemSettingsIntents.kt —
-    // the same idiom MainActivity uses — and only run on the user's explicit tap.
     val evaluateAlarmHealth = remember(context, preferences) {
         { AlarmHealthProbes.evaluateNow(context, preferences) }
     }
@@ -235,32 +310,17 @@ fun SettingsScreen(
         settingsScope.launch(Dispatchers.IO) { block() }
     }
 
-    // --- Pusat Kesehatan Alarm wiring ---------------------------------------------------
-    // Refresh = READ-ONLY probes (AlarmHealthProbes.evaluateNow never arms/cancels/mutates
-    // alarms) on settingsScope + IO so they survive navigation.
-    // Single-flight mechanism (one line, per FIX 13): a remembered Mutex guarded by tryLock —
-    // a non-forced call that hits a busy mutex is DROPPED (the in-flight gather's result is
-    // fresher than the trigger), while a forced call (post-repair) suspends on withLock and
-    // queues behind it — so the entry effect, ON_RESUME, and a manual tap can never run two
-    // gathers concurrently.
     val healthRefreshMutex = remember { Mutex() }
 
-    // [clearOutcome] = false on the repair path's trailing refresh only: a repair verdict
-    // just produced must stay visible until the NEXT NATURAL refresh (entry/ON_RESUME) lands
-    // a fresh report — only then is the stale "Perbaikan selesai" cleared.
     fun performHealthRefresh(clearOutcome: Boolean = true) {
         val report = evaluateAlarmHealth()
         if (report != null) {
             healthReport = report
             isHealthRefreshFailed = false
             if (clearOutcome) {
-                // A natural refresh that lands a fresh report invalidates a lingering repair
-                // verdict — an old success/failure must not sit under a newer report.
                 healthRepairOutcome = null
             }
         } else {
-            // A failed gather KEEPS the previous report on screen (the card never blanks) —
-            // only a non-null result replaces it. The flag drives the retry row.
             isHealthRefreshFailed = true
         }
     }
@@ -281,12 +341,6 @@ fun SettingsScreen(
         }
     }
 
-    // Repair goes through the SettingsActions seam (actions.repairAlarms) so the effect
-    // matrix stays the single place effect routing is decided; the trailing refresh re-probes
-    // the fleet the repair just rebuilt (clearOutcome = false — the fresh verdict stays).
-    // The busy guard is checked and set SYNCHRONOUSLY so a rapid double-tap can never launch
-    // a second full sweep; the flag resets in finally, after the repair and its trailing
-    // refresh have been driven to completion.
     fun launchAlarmRepair() {
         if (isHealthRepairing) return
         isHealthRepairing = true
@@ -311,10 +365,16 @@ fun SettingsScreen(
         }
     }
 
-    // Refresh on entry, then on every ON_RESUME — the latter covers the return from the
-    // system screens the remediation intents open. The resume refresh only PROBES; it never
-    // auto-fires a remediation intent.
-    LaunchedEffect(Unit) { refreshAlarmHealth() }
+    LaunchedEffect(
+        selectedCity,
+        calculationMethod,
+        asrJuristic,
+        ihtiyatMinutes,
+        isPrePrayerEnabled,
+        prePrayerMinutes
+    ) {
+        refreshAlarmHealth(force = true, clearOutcome = false)
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refreshAlarmHealth()
@@ -323,193 +383,237 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Staleness re-render key: the "· usang" hint must appear once the snapshot outlives its
-    // TTL even with no state change, so re-derive the comparison every 30s while started.
     val healthTick = rememberTickMillis(intervalMillis = 30_000L)
     val isHealthStale = remember(healthTick, healthReport) {
         healthReport?.isStaleAgainst(System.currentTimeMillis()) ?: false
     }
 
+    val exactAlarmMissing = AlarmScheduler.needsExactAlarmPrompt(Build.VERSION.SDK_INT, canScheduleExactAlarms)
+    val themePreview = rememberResolvedThemePreview(themeMode)
+    val layoutDirection = LocalLayoutDirection.current
+    val startInset = contentPadding.calculateStartPadding(layoutDirection)
+    val endInset = contentPadding.calculateEndPadding(layoutDirection)
+    val topInset = contentPadding.calculateTopPadding()
+    val bottomInset = contentPadding.calculateBottomPadding()
+
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = startInset + 16.dp,
+            top = topInset + 12.dp,
+            end = endInset + 16.dp,
+            bottom = bottomInset + 32.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            Text(
-                text = "Pengaturan",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Sesuaikan lokasi, metode hisab, getar, dan status bar.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(
+                    text = "Pengaturan",
+                    style = sholluHeadlineSmallEmphasized(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Sesuaikan lokasi, metode hisab, getar, tampilan, dan keandalan alarm.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
-        // Section 1: Lokasi & Metode Hisab
+        // Section 1: Lokasi & Perhitungan Waktu (CI release gate anchor preserved)
         item {
-            SettingsSectionHeader(title = "Lokasi & Perhitungan Waktu")
-            SettingsCard {
-                SettingsRow(
-                    icon = Icons.Default.LocationOn,
+            SholluSectionHeader(
+                title = "Lokasi & Perhitungan Waktu",
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsRowCard(
+                    icon = Icons.Rounded.LocationOn,
                     title = "Kota / Lokasi Aktif",
-                    subtitle = "${selectedCity.name} (${selectedCity.latitude}, ${selectedCity.longitude})",
+                    subtitle = "${selectedCity.name} · ${formatCoordinates(selectedCity.latitude, selectedCity.longitude)}",
+                    shape = segmentedCardShape(0, 5),
                     onClick = onOpenLocationPicker
                 )
-
-                SettingsDivider()
-
-                SettingsRow(
-                    icon = Icons.Default.Calculate,
+                SettingsRowCard(
+                    icon = Icons.Rounded.Calculate,
                     title = "Metode Hisab Waktu Sholat",
                     subtitle = calculationMethod.title,
-                    onClick = { showMethodDialog = true }
+                    shape = segmentedCardShape(1, 5),
+                    onClick = { showMethodSheet = true }
                 )
-
-                SettingsDivider()
-
-                SettingsRow(
-                    icon = Icons.Default.WbSunny,
+                SettingsRowCard(
+                    icon = Icons.Rounded.WbSunny,
                     title = "Penetapan Waktu Ashar",
                     subtitle = asrJuristic.displayName,
-                    onClick = { showAsrDialog = true }
+                    shape = segmentedCardShape(2, 5),
+                    onClick = { showAsrSheet = true }
                 )
-
-                SettingsDivider()
-
-                StepperRow(
-                    icon = Icons.Default.Schedule,
-                    title = "Ihtiyat (Menit Pengaman)",
-                    subtitle = "Standar Kemenag RI: +2 menit",
-                    valueText = "+$ihtiyatMinutes m",
-                    onDecrement = {
-                        launchSetting { actions.changeIhtiyat(delta = -1) }
-                    },
-                    onIncrement = {
-                        launchSetting { actions.changeIhtiyat(delta = +1) }
-                    }
+                StepperRowCard(
+                    icon = Icons.Rounded.Schedule,
+                    title = "Ihtiyat",
+                    subtitle = "Menit pengaman · standar Kemenag RI: +2 mnt",
+                    valueText = formatSignedStepperValue(ihtiyatMinutes, "mnt"),
+                    decrementEnabled = ihtiyatMinutes > 0,
+                    incrementEnabled = ihtiyatMinutes < 10,
+                    shape = segmentedCardShape(3, 5),
+                    onDecrement = { launchSetting { actions.changeIhtiyat(delta = -1) } },
+                    onIncrement = { launchSetting { actions.changeIhtiyat(delta = +1) } }
                 )
-
-                SettingsDivider()
-
-                StepperRow(
-                    icon = Icons.Default.CalendarMonth,
+                StepperRowCard(
+                    icon = Icons.Rounded.CalendarMonth,
                     title = "Koreksi Hari Hijriyah",
-                    subtitle = "Penyesuaian hisab rukyatul hilal",
-                    valueText = "$hijriAdjustment hr",
-                    onDecrement = {
-                        launchSetting { actions.changeHijriAdjustment(delta = -1) }
-                    },
-                    onIncrement = {
-                        launchSetting { actions.changeHijriAdjustment(delta = +1) }
-                    }
+                    subtitle = "Sesuaikan dengan hasil rukyatul hilal",
+                    valueText = formatSignedStepperValue(hijriAdjustment, "hr"),
+                    decrementEnabled = hijriAdjustment > -2,
+                    incrementEnabled = hijriAdjustment < 2,
+                    shape = segmentedCardShape(4, 5),
+                    onDecrement = { launchSetting { actions.changeHijriAdjustment(delta = -1) } },
+                    onIncrement = { launchSetting { actions.changeHijriAdjustment(delta = +1) } }
                 )
             }
         }
 
-        // Section 2: Notifikasi, Getar & Status Bar (PRIORITY)
+        // Section 2: Notifikasi & Alarm
         item {
-            SettingsSectionHeader(title = "Notifikasi & Alarm Status Bar")
-            SettingsCard {
-                if (AlarmScheduler.needsExactAlarmPrompt(Build.VERSION.SDK_INT, canScheduleExactAlarms)) {
-                    SettingsRow(
-                        icon = Icons.Default.Alarm,
+            SholluSectionHeader(
+                title = "Notifikasi & Alarm",
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            val totalRows = if (exactAlarmMissing) 4 else 3
+            var rowIndex = 0
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (exactAlarmMissing) {
+                    SettingsRowCard(
+                        icon = Icons.Rounded.Alarm,
                         title = "Alarm tepat tidak diizinkan",
                         subtitle = "Ketuk untuk mengizinkan alarm dan pengingat tepat waktu.",
+                        shape = segmentedCardShape(rowIndex++, totalRows),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        iconContainerColor = MaterialTheme.colorScheme.error,
+                        iconTint = MaterialTheme.colorScheme.onError,
                         onClick = openExactAlarmSettings
                     )
-                    SettingsDivider()
                 }
 
-                SettingsRow(
-                    icon = Icons.Default.VerticalAlignBottom,
-                    title = "Status Bar Countdown Berkelanjutan",
-                    subtitle = "Muncul di notification shade; hitung mundur live; tidak bisa swipe; Matikan atau saklar ini.",
-                    trailing = {
-                        Switch(
-                            checked = ongoingSwitchChecked(isOngoingRunning),
-                            onCheckedChange = { checked ->
-                                launchSetting { actions.setOngoingNotification(checked) }
-                            }
-                        )
+                val ongoingChecked = ongoingSwitchChecked(isOngoingRunning)
+                SettingsRowCard(
+                    icon = Icons.Rounded.Timer,
+                    title = "Hitung Mundur di Bilah Status",
+                    subtitle = "Notifikasi aktif di bilah atas menampilkan sisa waktu sholat berikutnya.",
+                    shape = segmentedCardShape(rowIndex++, totalRows),
+                    checked = ongoingChecked,
+                    onCheckedChange = { checked ->
+                        launchSetting { actions.setOngoingNotification(checked) }
                     }
                 )
 
-                SettingsDivider()
-
-                SettingsRow(
-                    icon = Icons.Default.Vibration,
-                    title = "Getar Intensitas Maksimal",
-                    subtitle = "Pola gelombang denyut getar motor kuat dan durasi maksimal saat waktu sholat.",
-                    trailing = {
-                        Switch(
-                            checked = isMaxVibrationEnabled,
-                            onCheckedChange = { checked ->
-                                launchSetting { actions.setMaxVibration(checked) }
-                            }
-                        )
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = { actions.runVibrationTest() },
-                    shape = RoundedCornerShape(16.dp),
+                // Vibration switch + embedded tonal test trigger
+                Card(
+                    shape = segmentedCardShape(rowIndex++, totalRows),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Tes Getar Maksimal (30 Detik)")
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .toggleable(
+                                    value = isMaxVibrationEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = { checked ->
+                                        launchSetting { actions.setMaxVibration(checked) }
+                                    }
+                                )
+                        ) {
+                            SettingsRowContent(
+                                icon = Icons.Rounded.Vibration,
+                                title = "Getar Intensitas Maksimal",
+                                subtitle = "Denyut getar motor kuat dan durasi maksimal saat waktu sholat.",
+                                trailing = {
+                                    Switch(
+                                        checked = isMaxVibrationEnabled,
+                                        onCheckedChange = null
+                                    )
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FilledTonalButton(
+                            onClick = { actions.runVibrationTest() },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Tes Getar Alarm (30 Detik)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
 
-                SettingsDivider()
-
-                SettingsRow(
-                    icon = Icons.Default.NotificationsActive,
+                SettingsRowCard(
+                    icon = Icons.Rounded.NotificationsActive,
                     title = "Pengingat Sebelum Masuk Waktu",
-                    subtitle = "Peringatan $prePrayerMinutes menit sebelum adzan sholat tiba",
-                    trailing = {
-                        Switch(
-                            checked = isPrePrayerEnabled,
-                            onCheckedChange = { checked ->
-                                launchSetting { actions.setPrePrayerAlert(checked, prePrayerMinutes) }
-                            }
-                        )
+                    subtitle = "Peringatan $prePrayerMinutes menit sebelum adzan tiba.",
+                    shape = segmentedCardShape(rowIndex, totalRows),
+                    checked = isPrePrayerEnabled,
+                    onCheckedChange = { checked ->
+                        launchSetting { actions.setPrePrayerAlert(checked, prePrayerMinutes) }
                     }
                 )
             }
         }
 
-        // Section 3: Tampilan & Dropzone
+        // Section 3: Tampilan & Bilah Mini
         item {
-            SettingsSectionHeader(title = "Tampilan & Dropzone")
-            SettingsCard {
-                SettingsRow(
-                    icon = Icons.Default.Palette,
+            SholluSectionHeader(
+                title = "Tampilan & Bilah Mini",
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsRowCard(
+                    icon = Icons.Rounded.Palette,
                     title = "Tema Aplikasi",
                     subtitle = themeMode.title,
-                    onClick = { showThemeDialog = true }
+                    shape = segmentedCardShape(0, 2),
+                    onClick = { showThemeSheet = true },
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SwatchDot(themePreview.primary)
+                            SwatchDot(themePreview.tertiary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 )
 
-                SettingsDivider()
-
-                SettingsRow(
-                    icon = Icons.Default.PictureInPicture,
-                    title = "Floating Dropzone Mini Bar",
-                    subtitle = "Widget melayang mini di layar ala Shollu PC",
-                    trailing = {
-                        Switch(
-                            checked = isFloatingDropzoneRunning,
-                            onCheckedChange = { start ->
-                                launchSetting { actions.toggleDropzone(start) }
-                            }
-                        )
+                SettingsRowCard(
+                    icon = Icons.Rounded.PictureInPicture,
+                    title = "Bilah Mini Melayang",
+                    subtitle = "Widget melayang mini di layar ala Shollu desktop",
+                    shape = segmentedCardShape(1, 2),
+                    checked = isFloatingDropzoneRunning,
+                    onCheckedChange = { start ->
+                        launchSetting { actions.toggleDropzone(start) }
                     }
                 )
             }
@@ -517,6 +621,10 @@ fun SettingsScreen(
 
         // Section 4: Pusat Kesehatan Alarm
         item {
+            SholluSectionHeader(
+                title = "Keandalan Sistem",
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
             AlarmHealthSection(
                 report = healthReport,
                 repairOutcome = healthRepairOutcome,
@@ -533,263 +641,666 @@ fun SettingsScreen(
         }
     }
 
-    // Calculation Method Selection Dialog
-    if (showMethodDialog) {
-        AlertDialog(
-            onDismissRequest = { showMethodDialog = false },
-            title = { Text("Pilih Metode Hisab", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    CalculationMethod.values().forEach { method ->
-                        Surface(
-                            onClick = {
-                                launchSetting { actions.setCalculationMethod(method) }
-                                showMethodDialog = false
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (method == calculationMethod) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                            } else {
-                                Color.Transparent
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = method.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (method == calculationMethod) FontWeight.Bold else FontWeight.Normal,
-                                color = if (method == calculationMethod) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
+    if (showMethodSheet) {
+        OptionPickerBottomSheet(
+            title = "Pilih Metode Hisab",
+            subtitle = "Menentukan sudut elevasi matahari untuk waktu Subuh & Isya",
+            options = CalculationMethod.entries.toList(),
+            selected = calculationMethod,
+            label = { it.title },
+            supporting = { method ->
+                val ishaDesc = if (method.ishaIntervalMin > 0) {
+                    "Isya +${method.ishaIntervalMin} mnt"
+                } else {
+                    "Isya ${formatAngleIndonesian(method.ishaAngle)}"
                 }
+                "Subuh ${formatAngleIndonesian(method.fajrAngle)} · $ishaDesc · Ihtiyat +${method.defaultIhtiyatMin} mnt"
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showMethodDialog = false }) { Text("Batal") }
-            }
+            onSelect = { method ->
+                launchSetting { actions.setCalculationMethod(method) }
+                showMethodSheet = false
+            },
+            onDismiss = { showMethodSheet = false }
         )
     }
 
-    if (showAsrDialog) {
-        AlertDialog(
-            onDismissRequest = { showAsrDialog = false },
-            title = { Text("Pilih Penetapan Waktu Ashar", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AsrJuristic.values().forEach { juristic ->
-                        Surface(
-                            onClick = {
-                                launchSetting { actions.setAsrJuristic(juristic) }
-                                showAsrDialog = false
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (juristic == asrJuristic) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                            } else {
-                                Color.Transparent
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = juristic.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (juristic == asrJuristic) FontWeight.Bold else FontWeight.Normal,
-                                color = if (juristic == asrJuristic) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
+    if (showAsrSheet) {
+        OptionPickerBottomSheet(
+            title = "Penetapan Waktu Ashar",
+            subtitle = "Standar mayoritas ulama di Indonesia menggunakan 1× bayangan",
+            options = AsrJuristic.entries.toList(),
+            selected = asrJuristic,
+            label = { it.displayName },
+            supporting = { juristic ->
+                if (juristic == AsrJuristic.STANDARD) {
+                    "1× panjang bayangan (mayoritas ulama)"
+                } else {
+                    "2× panjang bayangan (Mazhab Hanafi)"
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showAsrDialog = false }) { Text("Batal") }
-            }
+            onSelect = { juristic ->
+                launchSetting { actions.setAsrJuristic(juristic) }
+                showAsrSheet = false
+            },
+            onDismiss = { showAsrSheet = false }
         )
     }
 
-    // Theme Selection Dialog
-    if (showThemeDialog) {
-        AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            title = { Text("Pilih Tema Tampilan", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ThemeMode.values().forEach { mode ->
-                        Surface(
-                            onClick = {
-                                launchSetting { actions.setThemeMode(mode) }
-                                showThemeDialog = false
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (mode == themeMode) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                            } else {
-                                Color.Transparent
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = mode.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (mode == themeMode) FontWeight.Bold else FontWeight.Normal,
-                                color = if (mode == themeMode) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                }
+    if (showThemeSheet) {
+        ThemePickerBottomSheet(
+            currentTheme = themeMode,
+            onSelect = { mode ->
+                launchSetting { actions.setThemeMode(mode) }
+                showThemeSheet = false
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showThemeDialog = false }) { Text("Batal") }
-            }
+            onDismiss = { showThemeSheet = false }
         )
     }
 }
 
-/** 20dp-radius squircle section card, role-colored. */
 @Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), content = content)
+private fun rememberResolvedThemePreview(mode: ThemeMode): ThemePalettePreview {
+    val base = remember(mode) { themePalettePreview(mode) }
+    val context = LocalContext.current
+    val isSystemDark = isSystemInDarkTheme()
+    return if (mode == ThemeMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val dynamicScheme = remember(context, isSystemDark) {
+            if (isSystemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        base.copy(
+            primary = dynamicScheme.primary,
+            secondary = dynamicScheme.secondary,
+            tertiary = dynamicScheme.tertiary,
+            surface = dynamicScheme.surfaceContainerHigh
+        )
+    } else if (mode == ThemeMode.DYNAMIC) {
+        base.copy(tagline = "Menggunakan palet Zamrud pada Android 11 ke bawah")
+    } else {
+        base
     }
 }
 
 @Composable
-private fun SettingsSectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+private fun SwatchDot(color: Color) {
+    Box(
+        modifier = Modifier
+            .size(14.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
     )
 }
 
 @Composable
-private fun SettingsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(vertical = 12.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
-}
-
-/**
- * One settings list item: icon, title, subtitle, optional trailing control (switch/stepper),
- * optional click. All colors come from MaterialTheme.colorScheme roles.
- */
-@Composable
-private fun SettingsRow(
+private fun SettingsRowCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    shape: Shape,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    checked: Boolean? = null,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    val rowModifier = modifier
-        .fillMaxWidth()
-        .heightIn(min = 56.dp)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+    val interactiveModifier = when {
+        checked != null && onCheckedChange != null -> Modifier.toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onCheckedChange
+        )
+        onClick != null -> Modifier.clickable(onClick = onClick)
+        else -> Modifier
+    }
+
+    Card(
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(interactiveModifier)
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            SettingsRowContent(
+                icon = icon,
+                title = title,
+                subtitle = subtitle,
+                titleColor = contentColor,
+                subtitleColor = if (contentColor == MaterialTheme.colorScheme.onSurface) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    contentColor.copy(alpha = 0.85f)
+                },
+                iconContainerColor = iconContainerColor,
+                iconTint = iconTint,
+                trailing = trailing ?: when {
+                    checked != null && onCheckedChange != null -> {
+                        {
+                            Switch(
+                                checked = checked,
+                                onCheckedChange = null
+                            )
+                        }
+                    }
+                    onClick != null -> {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = contentColor.copy(alpha = 0.7f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    else -> null
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowContent(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    trailing: (@Composable () -> Unit)? = null
+) {
     Row(
-        modifier = rowModifier,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp)
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .background(iconContainerColor, RoundedCornerShape(12.dp))
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = titleColor
             )
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = subtitleColor
             )
         }
         if (trailing != null) {
             trailing()
-        } else if (onClick != null) {
-            Icon(
-                Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
         }
     }
 }
 
-/**
- * Stepper row: reuses [SettingsRow]'s left half via its trailing slot — only the
- * minus/value/plus controls (>=48dp touch targets) are stepper-specific.
- */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StepperRow(
+private fun StepperRowCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
     valueText: String,
+    decrementEnabled: Boolean,
+    incrementEnabled: Boolean,
+    shape: Shape,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
-    SettingsRow(
-        icon = icon,
-        title = title,
-        subtitle = subtitle,
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onDecrement,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Default.Remove, contentDescription = "Kurang")
-                }
-                Text(
-                    text = valueText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.widthIn(min = 56.dp)
+    val configuration = LocalConfiguration.current
+    val fontScale = LocalDensity.current.fontScale
+    val inlineStepper = configuration.screenWidthDp >= 520 && fontScale <= 1.15f
+
+    Card(
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (inlineStepper) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                SettingsRowContent(
+                    icon = icon,
+                    title = title,
+                    subtitle = subtitle,
+                    trailing = {
+                        StepperPillControl(
+                            title = title,
+                            valueText = valueText,
+                            decrementEnabled = decrementEnabled,
+                            incrementEnabled = incrementEnabled,
+                            onDecrement = onDecrement,
+                            onIncrement = onIncrement
+                        )
+                    }
                 )
-                IconButton(
-                    onClick = onIncrement,
-                    modifier = Modifier.size(48.dp)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                SettingsRowContent(
+                    icon = icon,
+                    title = title,
+                    subtitle = subtitle
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Tambah")
+                    StepperPillControl(
+                        title = title,
+                        valueText = valueText,
+                        decrementEnabled = decrementEnabled,
+                        incrementEnabled = incrementEnabled,
+                        onDecrement = onDecrement,
+                        onIncrement = onIncrement
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StepperPillControl(
+    title: String,
+    valueText: String,
+    decrementEnabled: Boolean,
+    incrementEnabled: Boolean,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+        ) {
+            IconButton(
+                onClick = onDecrement,
+                enabled = decrementEnabled,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = colorScheme.secondaryContainer,
+                    contentColor = colorScheme.onSecondaryContainer,
+                    disabledContainerColor = colorScheme.surfaceContainer,
+                    disabledContentColor = colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                ),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Remove,
+                    contentDescription = "Kurangi $title",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleSmall.tabular(),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                color = colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .widthIn(min = 76.dp)
+                    .padding(horizontal = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+            IconButton(
+                onClick = onIncrement,
+                enabled = incrementEnabled,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = colorScheme.secondaryContainer,
+                    contentColor = colorScheme.onSecondaryContainer,
+                    disabledContainerColor = colorScheme.surfaceContainer,
+                    disabledContentColor = colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                ),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Tambah $title",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> OptionPickerBottomSheet(
+    title: String,
+    subtitle: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    supporting: (T) -> String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = title,
+                style = sholluTitleLargeEmphasized(),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .semantics { heading() }
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val unselectedOptionBg = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+                MaterialTheme.colorScheme.surfaceContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLowest
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                options.forEachIndexed { index, option ->
+                    val isSelected = option == selected
+                    val shape = segmentedCardShape(index, options.size, outerRadius = 20.dp)
+                    Surface(
+                        onClick = { onSelect(option) },
+                        shape = shape,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            unselectedOptionBg
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                this.selected = isSelected
+                                role = Role.RadioButton
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label(option),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = supporting(option),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            if (isSelected) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemePickerBottomSheet(
+    currentTheme: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    val previews = ThemeMode.entries.map { rememberResolvedThemePreview(it) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = "Pilih Tema Tampilan",
+                style = sholluTitleLargeEmphasized(),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .semantics { heading() }
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Tema diterapkan ke seluruh aplikasi, widget, dan alarm layar penuh",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            val themeColumns = if (LocalDensity.current.fontScale >= 1.4f) 1 else 2
+            val unselectedThemeCardBg = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+                MaterialTheme.colorScheme.surfaceContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLowest
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup()
+            ) {
+                previews.chunked(themeColumns).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { preview ->
+                            val isSelected = preview.mode == currentTheme
+                            Surface(
+                                onClick = { onSelect(preview.mode) },
+                                shape = RoundedCornerShape(22.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    unselectedThemeCardBg
+                                },
+                                border = if (isSelected) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .semantics {
+                                        this.selected = isSelected
+                                        role = Role.RadioButton
+                                    }
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    // Mini Palette Bar Preview
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 44.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(preview.surface)
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                RoundedCornerShape(14.dp)
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf(preview.primary, preview.secondary, preview.tertiary).forEach { dotColor ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .clip(CircleShape)
+                                                            .background(dotColor)
+                                                            .border(
+                                                                1.dp,
+                                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                                                CircleShape
+                                                            )
+                                                    )
+                                                }
+                                            }
+                                            if (isSelected) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = preview.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            } else if (preview.mode == ThemeMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                ) {
+                                                    Text(
+                                                        text = "Dinamis",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    Text(
+                                        text = preview.mode.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = preview.tagline,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+        }
+    }
 }

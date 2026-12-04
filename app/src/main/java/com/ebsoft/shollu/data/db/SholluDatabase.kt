@@ -70,8 +70,8 @@ abstract class SholluDatabase : RoomDatabase() {
                 isMaxVibration = true
             ),
             ReminderEntity(
-                title = "Puasa Sunnah Senin & Kamis",
-                description = "Pengingat persiapan puasa sunnah Senin & Kamis",
+                title = "Sahur Puasa Senin & Kamis",
+                description = "Pengingat sahur untuk puasa sunnah Senin & Kamis",
                 timeHour = 3,
                 timeMinute = 30,
                 reminderType = ReminderType.PRESET_SENIN_KAMIS,
@@ -91,7 +91,7 @@ abstract class SholluDatabase : RoomDatabase() {
             ),
             ReminderEntity(
                 title = "Puasa Ayyamul Bidh",
-                description = "Puasa sunnah tanggal 13, 14, 15 Hijriah",
+                description = "Puasa sunnah tanggal 13, 14, 15 Hijriyah",
                 timeHour = 20,
                 timeMinute = 0,
                 reminderType = ReminderType.PRESET_AYYAMUL_BIDH,

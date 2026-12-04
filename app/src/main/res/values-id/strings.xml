@@ -31,7 +31,7 @@
     <!-- Notifikasi & Alarm -->
     <string name="channel_prayer_alarm">Alarm Waktu Sholat</string>
     <string name="channel_prayer_alarm_desc">Peringatan prioritas tinggi dengan getar maksimal saat masuk waktu sholat</string>
-    <string name="channel_ongoing_countdown">Status Bar Countdown Berkelanjutan</string>
+    <string name="channel_ongoing_countdown">Hitung Mundur di Bilah Status</string>
     <string name="channel_ongoing_countdown_desc">Notifikasi status bar persisten hitung mundur sholat berikutnya</string>
     <string name="channel_scheduler">Alarm Agenda Islami</string>
     <string name="channel_scheduler_desc">Pengingat Al-Kahfi, Puasa Sunnah, dan agenda kustom</string>

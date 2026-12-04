@@ -1,41 +1,81 @@
 package com.ebsoft.shollu.ui.screens.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocationCity
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ebsoft.shollu.data.model.City
 import com.ebsoft.shollu.data.repository.CityRepository
+import com.ebsoft.shollu.receiver.AlarmTime
+import com.ebsoft.shollu.ui.theme.SholluLoadingIndicator
+import com.ebsoft.shollu.ui.theme.segmentedCardShape
+import com.ebsoft.shollu.ui.theme.sholluTitleLargeEmphasized
+import com.ebsoft.shollu.ui.theme.tabular
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import java.util.Locale
 
-/**
- * Pure city-query matcher behind the location picker's search bar (issue #19).
- *
- * Semantics (JVM-tested in LocationPickerFilterTest, expected values hand-worked from the
- * seed list in res/raw/cities.json):
- *  - blank query returns every city, input order preserved (Indonesia first, name asc);
- *  - matching is case-insensitive (Locale.ROOT) after trimming, against name OR province,
- *    so parenthetical aliases resolve ("solo" -> "Surakarta (Solo)", "mecca" -> "Makkah (Mecca)");
- *  - every whitespace-separated term must match somewhere (AND), e.g. "tangerang selatan"
- *    resolves to exactly "Tangerang Selatan", "jawa barat" to the Jawa Barat cities;
- *  - no match yields an empty list; relative input order is never reordered.
- */
 internal fun filterCities(cities: List<City>, query: String): List<City> {
     val terms = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (terms.isEmpty()) return cities
@@ -46,10 +86,23 @@ internal fun filterCities(cities: List<City>, query: String): List<City> {
     }
 }
 
+internal fun orderCitiesWithSelectedFirst(cities: List<City>, selectedCity: City, query: String): List<City> {
+    if (query.isNotBlank() || cities.isEmpty()) return cities
+    val selectedIndex = cities.indexOfFirst { it.name.equals(selectedCity.name, ignoreCase = true) }
+    if (selectedIndex <= 0) return cities
+    return buildList(cities.size) {
+        add(cities[selectedIndex])
+        cities.forEachIndexed { index, city ->
+            if (index != selectedIndex) add(city)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocationPickerDialog(
     cityRepository: CityRepository,
+    selectedCity: City,
     onCitySelected: (City) -> Unit,
     onAutoGpsClick: () -> Unit,
     onDismiss: () -> Unit
@@ -58,20 +111,18 @@ fun LocationPickerDialog(
         cityRepository.allCities.map<List<City>, List<City>?> { it }
     }
     val catalog by catalogFlow.collectAsState(initial = null)
-    // Empty emission = boot-time seeding still in flight, NOT a loaded empty catalog.
     val catalogLoaded = isCatalogLoaded(catalog)
     val allCities = catalog.orEmpty()
-    val textFieldState = rememberTextFieldState()
-    val searchBarState = rememberSearchBarState()
-    val scope = rememberCoroutineScope()
-    // Set on the GPS tap; the fix always terminates by closing this dialog (success —
-    // the parent dismisses after the write; failure — the parent closes with a toast).
-    // While pending, city taps are ignored so a tap landing in the window before the
-    // close cannot be clobbered by the incoming GPS write.
+    var query by remember { mutableStateOf("") }
     var gpsFixPending by remember { mutableStateOf(false) }
 
-    val query = textFieldState.text.toString()
-    val cities = remember(allCities, query) { filterCities(allCities, query) }
+    val cities = remember(allCities, selectedCity, query) {
+        orderCitiesWithSelectedFirst(
+            cities = filterCities(allCities, query),
+            selectedCity = selectedCity,
+            query = query
+        )
+    }
     val searchMessage = citySearchMessage(query, cities.size, catalogLoaded)
 
     val selectCity: (City) -> Unit = { city ->
@@ -81,106 +132,149 @@ fun LocationPickerDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    val isCompactHeight = LocalConfiguration.current.screenHeightDp < 500
+    val colorScheme = MaterialTheme.colorScheme
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.85f)
+                .fillMaxHeight(0.90f)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Pilih Kota / Lokasi",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = sholluTitleLargeEmphasized(),
+                        color = colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Tutup",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Menentukan koordinat hisab dan zona waktu sholat",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Tutup",
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-                // GPS Auto Detect Button
+            val gpsButton: @Composable (Modifier, Boolean) -> Unit = { btnModifier, compact ->
                 Button(
                     onClick = {
                         gpsFixPending = true
                         onAutoGpsClick()
                     },
+                    enabled = !gpsFixPending,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    contentPadding = PaddingValues(horizontal = if (compact) 14.dp else 16.dp, vertical = 10.dp),
+                    modifier = btnModifier.heightIn(min = 50.dp)
                 ) {
-                    Icon(Icons.Default.MyLocation, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Deteksi Otomatis via GPS", fontWeight = FontWeight.SemiBold)
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val inputField: @Composable () -> Unit = {
-                    SearchBarDefaults.InputField(
-                        textFieldState = textFieldState,
-                        searchBarState = searchBarState,
-                        onSearch = { scope.launch { searchBarState.animateToCollapsed() } },
-                        placeholder = { Text("Cari kota") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                }
-
-                // Collapsed bar (Material 3 SearchBarState API — not the deprecated
-                // expanded/onExpandedChange overload) + results popup when expanded.
-                SearchBar(
-                    state = searchBarState,
-                    inputField = inputField,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                )
-                ExpandedDockedSearchBar(
-                    state = searchBarState,
-                    inputField = inputField,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    CityList(
-                        cities = cities,
-                        onCityClick = selectCity,
-                        statusMessage = searchMessage,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp)
-                    )
-                }
-
-                // Browse list while the bar is collapsed.
-                if (searchBarState.currentValue == SearchBarValue.Collapsed) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    CityList(
-                        cities = cities,
-                        onCityClick = selectCity,
-                        statusMessage = searchMessage,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
+                    if (gpsFixPending) {
+                        SholluLoadingIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = colorScheme.onPrimary
+                        )
+                    } else {
+                        Icon(Icons.Rounded.MyLocation, contentDescription = if (compact) "Deteksi GPS" else null)
+                    }
+                    if (!compact) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (gpsFixPending) "Mendeteksi GPS…" else "Deteksi Otomatis via GPS",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
+
+            val searchInput: @Composable (Modifier) -> Unit = { fieldModifier ->
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Cari kota atau provinsi…") },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Bersihkan pencarian")
+                            }
+                        }
+                    },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = colorScheme.surfaceContainerHighest,
+                        disabledContainerColor = colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent
+                    ),
+                    shape = CircleShape,
+                    modifier = fieldModifier
+                )
+            }
+
+            if (isCompactHeight) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    searchInput(Modifier.weight(1f))
+                    gpsButton(Modifier, true)
+                }
+            } else {
+                gpsButton(Modifier.fillMaxWidth(), false)
+                Spacer(modifier = Modifier.height(10.dp))
+                searchInput(Modifier.fillMaxWidth())
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            CityList(
+                cities = cities,
+                selectedCity = selectedCity,
+                catalogLoaded = catalogLoaded,
+                statusMessage = searchMessage,
+                onCityClick = selectCity,
+                onClearQuery = { query = "" },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
         }
     }
 }
@@ -188,8 +282,11 @@ fun LocationPickerDialog(
 @Composable
 private fun CityList(
     cities: List<City>,
-    onCityClick: (City) -> Unit,
+    selectedCity: City,
+    catalogLoaded: Boolean,
     statusMessage: String?,
+    onCityClick: (City) -> Unit,
+    onClearQuery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (statusMessage != null) {
@@ -197,50 +294,154 @@ private fun CityList(
             modifier = modifier,
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = statusMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(24.dp)
+            ) {
+                if (!catalogLoaded) {
+                    SholluLoadingIndicator(
+                        modifier = Modifier.size(36.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.SearchOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+                Text(
+                    text = statusMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                if (catalogLoaded) {
+                    FilledTonalButton(
+                        onClick = onClearQuery,
+                        shape = CircleShape,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Reset pencarian", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
         return
     }
+
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val unselectedCityBg = if (isDarkSurface) {
+        MaterialTheme.colorScheme.surfaceContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+
     LazyColumn(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .selectableGroup(),
+        contentPadding = PaddingValues(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        items(cities, key = { it.id }) { city ->
+        itemsIndexed(cities, key = { _, city -> city.id }) { index, city ->
+            val shape = segmentedCardShape(index, cities.size, outerRadius = 20.dp)
+            val tzLabel = AlarmTime.timezoneLabel(city.timezone)
+            val isSelected = city.name.equals(selectedCity.name, ignoreCase = true)
+            val colorScheme = MaterialTheme.colorScheme
+
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = shape,
+                color = if (isSelected) colorScheme.primaryContainer else unselectedCityBg,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(shape)
                     .clickable { onCityClick(city) }
+                    .semantics {
+                        selected = isSelected
+                        role = Role.RadioButton
+                    }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.LocationCity,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(
+                                if (isSelected) colorScheme.primary else colorScheme.secondaryContainer,
+                                RoundedCornerShape(10.dp)
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationCity,
+                            contentDescription = null,
+                            tint = if (isSelected) colorScheme.onPrimary else colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = city.name,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = if (isSelected) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${city.province} • ${city.country} (${city.latitude}, ${city.longitude})",
+                            // Keep "• <country>" phrasing required by CI release gate
+                            text = "${city.province} • ${city.country}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isSelected) {
+                                colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            } else {
+                                colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = formatCoordinates(city.latitude, city.longitude),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = if (isSelected) {
+                                colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                            } else {
+                                colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) colorScheme.surface.copy(alpha = 0.85f) else colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.widthIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = tzLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            color = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (isSelected) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Lokasi aktif",
+                            tint = colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

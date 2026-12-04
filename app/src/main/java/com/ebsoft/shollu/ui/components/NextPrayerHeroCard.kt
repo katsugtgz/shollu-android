@@ -1,26 +1,62 @@
 package com.ebsoft.shollu.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ebsoft.shollu.data.model.PrayerTimes
 import com.ebsoft.shollu.receiver.AlarmTime
+import com.ebsoft.shollu.ui.screens.home.prayerWindowProgress
 import com.ebsoft.shollu.ui.theme.SholluLoadingIndicator
+import com.ebsoft.shollu.ui.theme.SholluWavyLinearProgress
+import com.ebsoft.shollu.ui.theme.sholluDisplaySmallEmphasized
+import com.ebsoft.shollu.ui.theme.sholluHeadlineSmallEmphasized
+import com.ebsoft.shollu.ui.theme.tabular
+import java.util.Locale
 
 @Composable
 fun NextPrayerHeroCard(
@@ -32,20 +68,9 @@ fun NextPrayerHeroCard(
     onLocationClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Per-second epoch clock owned by the CALLER (shared with the schedule list, so hero and
-    // list flip to the next prayer on the same beat). Reading the State here scopes the
-    // per-second recomposition to this card; each reading re-derives the polar-aware target
-    // in the CITY's frame (AlarmTime.cityWallClockNow is a pure function of epoch + offset),
-    // so the countdown rolls over within 1s of a prayer passing and stays correct when the
-    // device zone differs from the city.
     val deviceEpochMillis = clockState.value
     val cityNow = AlarmTime.cityWallClockNow(deviceEpochMillis, timezoneHours)
 
-    // Boundary guard: only a pair computed for THIS city date and its following date may be
-    // selected. Right after city-midnight the caller's schedule can still be yesterday's
-    // (until its recalculation lands) — selecting from it would show yesterday's times under
-    // today's date, so keep the honest loading state instead. Polar-invalid Subuh/Isya
-    // placeholders are already excluded by getNextPrayerTarget's valid-major filter.
     val cityDate = cityNow.toLocalDate()
     val datedSchedule = schedule?.takeIf { (today, tomorrow) ->
         today.date == cityDate && tomorrow.date == cityDate.plusDays(1)
@@ -53,7 +78,11 @@ fun NextPrayerHeroCard(
     val target = datedSchedule?.let { (today, tomorrow) ->
         today.getNextPrayerTarget(cityNow, tomorrow)
     }
-    val totalSeconds = target?.let { (type, time, targetDateTime) ->
+    val windowProgress = datedSchedule?.let { (today, tomorrow) ->
+        prayerWindowProgress(today = today, tomorrow = tomorrow, cityNow = cityNow)
+    }
+
+    val totalSeconds = target?.let { (_, _, targetDateTime) ->
         AlarmTime.remainingSecondsUntilCityWall(
             target = targetDateTime,
             timezoneHours = timezoneHours,
@@ -66,36 +95,46 @@ fun NextPrayerHeroCard(
     val seconds = totalSeconds % 60
 
     val countdownText = if (target != null) {
-        String.format("%02d : %02d : %02d", hours, minutes, seconds)
-    } else "-- : -- : --"
-    // Expressive restyle (#16): the hero reads colorScheme roles — a primary gradient with
-    // onPrimary content — so the card follows the active ThemeMode instead of hardcoded
-    // emerald. The gradient end darkens a dark primary but LIGHTENS a light one (dark
-    // schemes resolve a light primary with dark onPrimary): either way onPrimary keeps
-    // its contrast against the whole gradient.
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        "--:--:--"
+    }
+
     val colorScheme = MaterialTheme.colorScheme
-    val heroGradientStart = colorScheme.primary
-    // remembered on the scheme: this card recomposes once per second with the countdown
-    // tick, and the derivation (two luminance() passes + lerp) is invariant between themes.
-    val heroGradientEnd = remember(colorScheme) {
-        if (colorScheme.onPrimary.luminance() < colorScheme.primary.luminance()) {
-            lerp(colorScheme.primary, Color.White, 0.45f)
+    val isDarkSurface = colorScheme.surface.luminance() < 0.5f
+    val heroContentColor = if (isDarkSurface) colorScheme.onPrimaryContainer else colorScheme.onPrimary
+    val heroPalette = remember(colorScheme, isDarkSurface) {
+        if (isDarkSurface) {
+            listOf(
+                colorScheme.primaryContainer,
+                lerp(colorScheme.primaryContainer, colorScheme.surfaceContainerLowest, 0.52f)
+            )
         } else {
-            lerp(colorScheme.primary, Color.Black, 0.45f)
+            listOf(
+                colorScheme.primary,
+                lerp(colorScheme.primary, Color.Black, 0.34f)
+            )
         }
     }
-    // After today's last valid major the target is TOMORROW's slot — say so, or the name and
-    // time read as today's prayer.
+    val heroBrush = remember(heroPalette) { Brush.verticalGradient(colors = heroPalette) }
+
     val targetIsTomorrow = target != null && target.third.toLocalDate() != cityNow.toLocalDate()
-    val prayerName = target?.first?.displayName?.let {
-        if (targetIsTomorrow) "$it (Besok)" else it
-    } ?: "Memuat jadwal…"
+    val prayerName = target?.first?.displayName ?: "Memuat jadwal…"
     val prayerTimeText = target?.second?.format(PrayerTimes.HM_FORMATTER) ?: "--:--"
+    val timezoneLabel = remember(timezoneHours) { AlarmTime.timezoneLabel(timezoneHours) }
     val heroShape = MaterialTheme.shapes.extraLarge
+    val isCompactHeight = LocalConfiguration.current.screenHeightDp < 500
+    val fontScale = LocalDensity.current.fontScale
+    val cardPadV = if (isCompactHeight) 12.dp else 14.dp
+    val cardPadH = if (isCompactHeight) 16.dp else 20.dp
+    val pillPadH = if (isCompactHeight) 8.dp else 10.dp
+    val pillGap = if (isCompactHeight) 6.dp else 8.dp
+    val midGap = if (isCompactHeight) 10.dp else 16.dp
+    val bottomGap = if (isCompactHeight) 10.dp else 16.dp
 
     Card(
         shape = heroShape,
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDarkSurface) 0.dp else 4.dp),
         modifier = modifier
             .fillMaxWidth()
             .clip(heroShape)
@@ -103,128 +142,283 @@ fun NextPrayerHeroCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            heroGradientStart,
-                            heroGradientEnd
-                        )
+                .drawBehind {
+                    drawRect(brush = heroBrush)
+                    // Subtle geometric Islamic star (Rub el Hizb) architectural motif tucked into top-right corner
+                    val center = Offset(size.width * 0.92f, size.height * 0.16f)
+                    val motifSize = size.minDimension * 0.48f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(heroContentColor.copy(alpha = 0.07f), Color.Transparent),
+                            center = center,
+                            radius = motifSize * 0.9f
+                        ),
+                        center = center,
+                        radius = motifSize * 0.9f
                     )
-                )
-                .padding(20.dp)
+                    val topLeft = Offset(center.x - motifSize / 2f, center.y - motifSize / 2f)
+                    val stroke = Stroke(width = 1.25.dp.toPx())
+                    rotate(degrees = 0f, pivot = center) {
+                        drawRect(
+                            color = heroContentColor.copy(alpha = 0.045f),
+                            topLeft = topLeft,
+                            size = Size(motifSize, motifSize),
+                            style = stroke
+                        )
+                    }
+                    rotate(degrees = 45f, pivot = center) {
+                        drawRect(
+                            color = heroContentColor.copy(alpha = 0.045f),
+                            topLeft = topLeft,
+                            size = Size(motifSize, motifSize),
+                            style = stroke
+                        )
+                    }
+                    drawCircle(
+                        color = heroContentColor.copy(alpha = 0.04f),
+                        radius = motifSize * 0.32f,
+                        center = center,
+                        style = stroke
+                    )
+                }
+                .padding(start = cardPadH, end = cardPadH, top = cardPadV - 4.dp, bottom = cardPadV)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Top Bar: Location & Hijri Date
-                Row(
+                // Top Bar: Interactive City Pill (48dp touch container) + Hijri Date Pill, responsive wrap without truncating city
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
+                    CitySelectorHeroPill(
+                        cityName = cityName,
+                        heroContentColor = heroContentColor,
+                        horizontalPad = pillPadH,
                         onClick = onLocationClick,
-                        color = colorScheme.onPrimary.copy(alpha = 0.2f),
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocationOn,
-                                contentDescription = null,
-                                tint = colorScheme.onPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = cityName,
-                                color = colorScheme.onPrimary,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+                        modifier = Modifier.padding(end = pillGap)
+                    )
 
-                    Text(
-                        text = hijriDateFormatted,
-                        color = colorScheme.onPrimary,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium
+                    HijriDateHeroPill(
+                        hijriDateFormatted = hijriDateFormatted,
+                        heroContentColor = heroContentColor,
+                        horizontalPad = pillPadH
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(midGap))
 
-                // Center: Next Prayer Title & Prayer Time
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Column {
+                // Focal Centerpiece: Eyebrow + Timezone above single-baseline Prayer Name & Time
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "Menuju Waktu",
-                            color = colorScheme.onPrimary.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.bodySmall
+                            text = if (targetIsTomorrow) "MENUJU WAKTU BESOK" else "MENUJU WAKTU",
+                            color = heroContentColor.copy(alpha = 0.80f),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = prayerName,
-                            color = colorScheme.onPrimary,
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = timezoneLabel,
+                            color = heroContentColor.copy(alpha = 0.82f),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
-
-                    Text(
-                        text = prayerTimeText,
-                        color = colorScheme.onPrimary,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    if (fontScale >= 1.5f) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = prayerName,
+                                color = heroContentColor,
+                                style = sholluDisplaySmallEmphasized(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = prayerTimeText,
+                                color = heroContentColor,
+                                style = sholluDisplaySmallEmphasized().tabular(),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Text(
+                                text = prayerName,
+                                color = heroContentColor,
+                                style = sholluDisplaySmallEmphasized(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .alignByBaseline()
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = prayerTimeText,
+                                color = heroContentColor,
+                                style = sholluDisplaySmallEmphasized().tabular(),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.alignByBaseline()
+                            )
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(bottomGap))
 
-                // Bottom: Live Countdown Badge
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.13f), MaterialTheme.shapes.medium)
-                        .padding(vertical = 10.dp, horizontal = 14.dp)
+                // Bottom: Frosted Countdown Capsule + M3 Expressive Wavy Window Progress
+                Surface(
+                    color = heroContentColor.copy(alpha = 0.12f),
+                    contentColor = heroContentColor,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
-                        if (target == null) {
-                            SholluLoadingIndicator(
-                                modifier = Modifier.size(28.dp),
-                                color = colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Schedule,
-                                contentDescription = null,
-                                tint = colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (target == null) {
+                                    SholluLoadingIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = heroContentColor
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Schedule,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (target == null) "Memuat jadwal…" else "Sisa Waktu",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = heroContentColor.copy(alpha = 0.90f)
+                                )
+                            }
+
+                            if (target != null) {
+                                Text(
+                                    text = countdownText,
+                                    style = sholluHeadlineSmallEmphasized().tabular(),
+                                    color = heroContentColor,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
-                        Text(
-                            text = if (target == null) "Memuat jadwal…" else "Sisa Waktu: $countdownText",
-                            color = colorScheme.onPrimary,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
+
+                        if (windowProgress != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SholluWavyLinearProgress(
+                                progress = { windowProgress },
+                                color = heroContentColor,
+                                trackColor = heroContentColor.copy(alpha = 0.50f),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CitySelectorHeroPill(
+    cityName: String,
+    heroContentColor: Color,
+    horizontalPad: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Surface(
+            color = heroContentColor.copy(alpha = 0.14f),
+            contentColor = heroContentColor,
+            shape = CircleShape
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = horizontalPad, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LocationOn,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = cityName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Ganti lokasi",
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HijriDateHeroPill(
+    hijriDateFormatted: String,
+    heroContentColor: Color,
+    horizontalPad: androidx.compose.ui.unit.Dp
+) {
+    Surface(
+        color = heroContentColor.copy(alpha = 0.14f),
+        contentColor = heroContentColor,
+        shape = CircleShape
+    ) {
+        Text(
+            text = hijriDateFormatted,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = horizontalPad, vertical = 6.dp)
+        )
     }
 }

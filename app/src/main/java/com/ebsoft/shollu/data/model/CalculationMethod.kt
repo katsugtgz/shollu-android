@@ -20,6 +20,6 @@ enum class CalculationMethod(
 }
 
 enum class AsrJuristic(val displayName: String, val factor: Double) {
-    STANDARD("Shafi\'i, Maliki, Hanbali (Standard 1x Shadow)", 1.0),
-    HANAFI("Hanafi (2x Shadow)", 2.0)
+    STANDARD("Standar (Syafi'i, Maliki, Hanbali)", 1.0),
+    HANAFI("Hanafi", 2.0)
 }

@@ -91,4 +91,21 @@ class LocationPickerFilterTest {
         val twice = filterCities(once, "ta")
         assertEquals(once, twice)
     }
+
+    @Test
+    fun testBlankQueryPinsSelectedCityFirstPreservingRemainingOrder() {
+        val bandung = seed[2]
+        val ordered = orderCitiesWithSelectedFirst(seed, selectedCity = bandung, query = "")
+        assertEquals("Bandung", ordered.first().name)
+        assertEquals("Jakarta (DKI Jakarta)", ordered[1].name)
+        assertEquals(seed.size, ordered.size)
+    }
+
+    @Test
+    fun testActiveQueryPreservesFilteredOrderWithoutPinning() {
+        val tokyo = seed.last()
+        val filtered = filterCities(seed, "jawa barat")
+        val ordered = orderCitiesWithSelectedFirst(filtered, selectedCity = tokyo, query = "jawa barat")
+        assertEquals(filtered, ordered)
+    }
 }

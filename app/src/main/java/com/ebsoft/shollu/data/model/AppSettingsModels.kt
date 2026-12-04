@@ -1,10 +1,10 @@
 package com.ebsoft.shollu.data.model
 
 enum class ThemeMode(val title: String) {
-    EMERALD("Classic Shollu Emerald"),
-    NAVY("Royal Navy & Gold"),
-    AMOLED("Midnight AMOLED"),
-    DYNAMIC("Dynamic Material You")
+    EMERALD("Zamrud Klasik"),
+    NAVY("Biru Malam & Emas"),
+    AMOLED("Hitam AMOLED"),
+    DYNAMIC("Warna Dinamis")
 }
 
 enum class AppLanguage(val code: String, val displayName: String) {
