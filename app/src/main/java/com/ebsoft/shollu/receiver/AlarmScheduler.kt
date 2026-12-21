@@ -10,14 +10,11 @@ import com.ebsoft.shollu.data.model.CalculationMethod
 import com.ebsoft.shollu.data.model.City
 import com.ebsoft.shollu.data.model.PrayerTimes
 import com.ebsoft.shollu.data.model.PrayerType
-import com.ebsoft.shollu.data.preferences.SholluPreferences
 import com.ebsoft.shollu.data.repository.IPrayerRepository
-import com.ebsoft.shollu.data.repository.PrayerRepository
 import com.ebsoft.shollu.service.VibrationAlarmService
 import com.ebsoft.shollu.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -306,19 +303,20 @@ object AlarmScheduler {
      * are exactly where a stale fleet must be re-swept.
      */
     suspend fun scheduleNextPrayerAlarms(context: Context, skipIfUnchanged: Boolean = false) = scheduleMutex.withLock {
-        val preferences = SholluPreferences(context)
-        val prayerRepository: IPrayerRepository = PrayerRepository(preferences)
+        // Reuse application singletons (warm DataStore + 400-entry LRU) and read the entire
+        // preference snapshot in ONE atomic DataStore emission inside the lock.
+        val preferences = com.ebsoft.shollu.SholluApplication.preferencesOf(context)
+        val prayerRepository: IPrayerRepository = com.ebsoft.shollu.SholluApplication.prayerRepositoryOf(context)
 
-        // Read the ENTIRE preference snapshot inside the lock so concurrent runs can never act
-        // on a torn mix of old/new settings.
-        val city = preferences.selectedCity.first()
-        val method = preferences.calculationMethod.first()
-        val juristic = preferences.asrJuristic.first()
-        val ihtiyat = preferences.ihtiyatMinutes.first()
-        val offsets = preferences.customOffsets.first()
-        val isPreWarningEnabled = preferences.isPrePrayerAlertEnabled.first()
-        val preWarningMinutes = preferences.prePrayerMinutes.first()
-        val persistedFingerprint = preferences.alarmArmFingerprint.first()
+        val snap = preferences.readScheduleSnapshot()
+        val city = snap.city
+        val method = snap.calculationMethod
+        val juristic = snap.asrJuristic
+        val ihtiyat = snap.ihtiyatMinutes
+        val offsets = snap.customOffsets
+        val isPreWarningEnabled = snap.isPrePrayerAlertEnabled
+        val preWarningMinutes = snap.prePrayerMinutes
+        val persistedFingerprint = snap.alarmArmFingerprint
 
         // "Now" in the CITY's frame of reference: prayer times are city wall times, so both the
         // past/future filter and the epoch conversion must use the city's fixed offset — never
@@ -469,14 +467,15 @@ object AlarmScheduler {
 
     private suspend fun performSnooze(context: Context, delayMinutes: Int) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val preferences = SholluPreferences(context)
-        val prayerRepository: IPrayerRepository = PrayerRepository(preferences)
+        val preferences = com.ebsoft.shollu.SholluApplication.preferencesOf(context)
+        val prayerRepository: IPrayerRepository = com.ebsoft.shollu.SholluApplication.prayerRepositoryOf(context)
 
-        val city = preferences.selectedCity.first()
-        val method = preferences.calculationMethod.first()
-        val juristic = preferences.asrJuristic.first()
-        val ihtiyat = preferences.ihtiyatMinutes.first()
-        val offsets = preferences.customOffsets.first()
+        val snap = preferences.readScheduleSnapshot()
+        val city = snap.city
+        val method = snap.calculationMethod
+        val juristic = snap.asrJuristic
+        val ihtiyat = snap.ihtiyatMinutes
+        val offsets = snap.customOffsets
 
         val now = AlarmTime.cityWallClockNow(timezoneHours = city.timezone)
         val todayTimes = prayerRepository.calculateForDate(now.toLocalDate(), city, method, juristic, ihtiyat, offsets)

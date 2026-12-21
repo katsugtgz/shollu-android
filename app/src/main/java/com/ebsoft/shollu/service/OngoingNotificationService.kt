@@ -1,25 +1,29 @@
 package com.ebsoft.shollu.service
 
 import android.app.*
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.*
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.ebsoft.shollu.R
 import com.ebsoft.shollu.data.model.AsrJuristic
 import com.ebsoft.shollu.data.model.CalculationMethod
 import com.ebsoft.shollu.data.model.City
+import com.ebsoft.shollu.data.model.PrayerTimes
 import com.ebsoft.shollu.data.preferences.SholluPreferences
 import com.ebsoft.shollu.data.repository.IPrayerRepository
 import com.ebsoft.shollu.receiver.AlarmTime
 import com.ebsoft.shollu.ui.MainActivity
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import java.time.format.DateTimeFormatter
 
 class OngoingNotificationService : Service() {
 
@@ -36,6 +40,18 @@ class OngoingNotificationService : Service() {
         // (foreground + posted while isRunning — and the Settings switch — say off).
         private val runningLock = Any()
         private var runningSession = 0
+
+        @Volatile
+        private var activeInstance: OngoingNotificationService? = null
+
+        /**
+         * In-process boundary poke (e.g. from `PrayerAlarmReceiver`): wakes the running
+         * countdown loop with zero Binder `startService` IPC and zero TOCTOU resurrection
+         * risk if the service just stopped.
+         */
+        fun requestRefreshIfRunning() {
+            activeInstance?.refreshTriggers?.trySend(Unit)
+        }
 
         private fun beginRunningSession(): Int = synchronized(runningLock) { ++runningSession }
 
@@ -62,6 +78,50 @@ class OngoingNotificationService : Service() {
     @Volatile private var postingEnabled = false
     private lateinit var preferences: SholluPreferences
     private lateinit var prayerRepository: IPrayerRepository
+    private lateinit var openAppPendingIntent: PendingIntent
+    private lateinit var dismissPendingIntent: PendingIntent
+
+    // Conflated wakeup channel for event-driven boundary sync (prayer alarm fire, clock/tz
+    // jump, or Doze/deep-sleep screen-on). Unlike SharedFlow(replay=0), a CONFLATED Channel
+    // retains a pending signal if it arrives while the loop is executing before suspending.
+    private val refreshTriggers = Channel<Unit>(Channel.CONFLATED)
+
+    private data class PostedOngoingState(
+        val targetEpochMillis: Long,
+        val title: String,
+        val wallMillis: Long,
+        val elapsedMillis: Long,
+        val uptimeMillis: Long
+    )
+
+    // Single immutable snapshot of the last-posted notification state (no torn reads).
+    @Volatile private var lastPosted: PostedOngoingState? = null
+
+    private val systemEventReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> {
+                    val prev = lastPosted ?: return
+                    if (shouldRefreshOngoingOnScreenOn(
+                            lastTargetEpochMillis = prev.targetEpochMillis,
+                            nowWallMillis = System.currentTimeMillis(),
+                            lastPostedWallMillis = prev.wallMillis,
+                            nowElapsedMillis = SystemClock.elapsedRealtime(),
+                            lastPostedElapsedMillis = prev.elapsedMillis,
+                            nowUptimeMillis = SystemClock.uptimeMillis(),
+                            lastPostedUptimeMillis = prev.uptimeMillis
+                        )
+                    ) {
+                        refreshTriggers.trySend(Unit)
+                    }
+                }
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED -> {
+                    refreshTriggers.trySend(Unit)
+                }
+            }
+        }
+    }
 
     private data class OngoingConfig(
         val isEnabled: Boolean,
@@ -78,7 +138,43 @@ class OngoingNotificationService : Service() {
         // preferences/repository rebuild on every service start.
         preferences = com.ebsoft.shollu.SholluApplication.preferencesOf(applicationContext)
         prayerRepository = com.ebsoft.shollu.SholluApplication.prayerRepositoryOf(applicationContext)
+
+        // Cache PendingIntents once per service lifetime — avoids Intent/PendingIntent
+        // allocation on every prayer boundary update.
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        openAppPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // "Matikan" persists pref=false (else SholluApplication / BootCompletedReceiver
+        // resurrect the countdown) via the dismiss receiver, which then stops this service.
+        val dismissIntent = Intent(this, OngoingNotificationDismissReceiver::class.java).apply {
+            action = OngoingNotificationDismissReceiver.ACTION_DISMISS_ONGOING
+        }
+        dismissPendingIntent = PendingIntent.getBroadcast(
+            this,
+            1,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         createNotificationChannel()
+        activeInstance = this
+        ContextCompat.registerReceiver(
+            this,
+            systemEventReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -89,12 +185,22 @@ class OngoingNotificationService : Service() {
             return START_NOT_STICKY
         }
 
+        if (action == ACTION_UPDATE_ONGOING) {
+            if (countdownJob?.isActive == true) {
+                refreshTriggers.trySend(Unit)
+                return START_STICKY
+            }
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         startOngoingCountdown()
         return START_STICKY
     }
 
     private fun startOngoingCountdown() {
         countdownJob?.cancel()
+        lastPosted = null
         postingEnabled = true
         val session = beginRunningSession()
         countdownJob = serviceScope.launch {
@@ -152,7 +258,7 @@ class OngoingNotificationService : Service() {
                     // Convert using the CITY's fixed offset — never the device zone.
                     val targetEpochMillis = AlarmTime.epochMillisForCity(targetDateTime, config.city.timezone)
                     val prayerDisplayName = nextPrayerType.displayName
-                    val formattedPrayerTime = nextPrayerTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+                    val formattedPrayerTime = nextPrayerTime.format(PrayerTimes.HM_FORMATTER)
                     // After today's last valid major the target is TOMORROW's slot — label it,
                     // or the countdown reads as today's already-passed prayer.
                     val targetIsTomorrow = targetDateTime.toLocalDate() != now.toLocalDate()
@@ -166,11 +272,14 @@ class OngoingNotificationService : Service() {
                         session = session
                     )
 
-                    // Real-instant countdown: epoch difference, immune to zone mismatches.
+                    // Real-instant countdown: sleep directly until the next prayer boundary
+                    // (no 1-hour polling wakeups). Wakes early only on prayer alarm fire,
+                    // clock/timezone jump, or Doze/deep-sleep screen-on.
                     val durationMillis = targetEpochMillis - System.currentTimeMillis()
-                    // Sleep until target prayer time is reached (+ 1s buffer), capped at 1h for clock drift safety
-                    val sleepMillis = durationMillis.coerceIn(1_000L, 3_600_000L) + 1_000L
-                    delay(sleepMillis)
+                    val sleepMillis = computeBoundarySleepMillis(durationMillis)
+                    withTimeoutOrNull(sleepMillis) {
+                        refreshTriggers.receive()
+                    }
                 }
             }
         }
@@ -184,30 +293,35 @@ class OngoingNotificationService : Service() {
         session: Int
     ) {
         if (!postingEnabled) return
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowUptime = SystemClock.uptimeMillis()
+        val prev = lastPosted
+        val clockDrift = if (prev != null) {
+            (nowWall - prev.wallMillis) - (nowElapsed - prev.elapsedMillis)
+        } else {
+            0L
         }
-        val openAppPendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        if (!shouldRepostOngoingNotification(
+                lastTargetEpochMillis = prev?.targetEpochMillis,
+                lastTitle = prev?.title,
+                newTargetEpochMillis = targetEpochMillis,
+                newTitle = title,
+                clockDriftMillis = clockDrift
+            )
+        ) {
+            // Update uptime/elapsed anchor even when skipping IPC so a post-deep-sleep
+            // screen-on refresh doesn't re-trigger on every subsequent screen-on.
+            lastPosted = prev?.copy(
+                wallMillis = nowWall,
+                elapsedMillis = nowElapsed,
+                uptimeMillis = nowUptime
+            )
+            return
+        }
 
-        // "Matikan" persists pref=false (else SholluApplication / BootCompletedReceiver
-        // resurrect the countdown) via the dismiss receiver, which then stops this service.
         // Swipe is off: chrome.ongoing + no deleteIntent (NotificationCompat.setOngoing /
         // setDeleteIntent; FGS still startForeground + FOREGROUND_SERVICE_TYPE_SPECIAL_USE).
-        val dismissIntent = Intent(this, OngoingNotificationDismissReceiver::class.java).apply {
-            action = OngoingNotificationDismissReceiver.ACTION_DISMISS_ONGOING
-        }
-        val dismissPendingIntent = PendingIntent.getBroadcast(
-            this,
-            1,
-            dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val chrome = ongoingCountdownChrome()
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_prayer)
@@ -236,8 +350,7 @@ class OngoingNotificationService : Service() {
             // Chronometer.base lives in the SystemClock.elapsedRealtime() frame, NOT in
             // epoch millis — a raw epoch base renders the age of the epoch (days in the
             // hundreds of thousands). Translate the target into the uptime frame.
-            val chronometerBase = android.os.SystemClock.elapsedRealtime() +
-                (targetEpochMillis - System.currentTimeMillis())
+            val chronometerBase = nowElapsed + (targetEpochMillis - nowWall)
             views.setChronometer(R.id.countdown, chronometerBase, null, false)
             views.setChronometerCountDown(R.id.countdown, true)
             // setChronometer only binds base/format — the chronometer still needs to be
@@ -279,6 +392,13 @@ class OngoingNotificationService : Service() {
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
                 }
+                lastPosted = PostedOngoingState(
+                    targetEpochMillis = targetEpochMillis,
+                    title = title,
+                    wallMillis = nowWall,
+                    elapsedMillis = nowElapsed,
+                    uptimeMillis = nowUptime
+                )
                 _isRunning.value = true
             }
         }
@@ -287,6 +407,7 @@ class OngoingNotificationService : Service() {
     private fun stopOngoingCountdown() {
         postingEnabled = false
         countdownJob?.cancel()
+        lastPosted = null
         // Same lock as the post path: the session bump + notification removal happen
         // atomically against updateNotification's session check + startForeground.
         synchronized(runningLock) {
@@ -298,6 +419,8 @@ class OngoingNotificationService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Hitung Mundur di Bilah Status",
@@ -307,14 +430,23 @@ class OngoingNotificationService : Service() {
                 setShowBadge(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         postingEnabled = false
         countdownJob?.cancel()
+        lastPosted = null
+        refreshTriggers.close()
+        try {
+            unregisterReceiver(systemEventReceiver)
+        } catch (_: Exception) {
+            // Receiver was never registered or already unregistered.
+        }
         synchronized(runningLock) {
             publishStopped()
             try {

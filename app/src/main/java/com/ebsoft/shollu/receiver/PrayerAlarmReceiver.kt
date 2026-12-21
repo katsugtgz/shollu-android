@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.ebsoft.shollu.data.preferences.SholluPreferences
+import com.ebsoft.shollu.service.OngoingNotificationService
 import com.ebsoft.shollu.service.VibrationAlarmService
 import com.ebsoft.shollu.ui.alarm.FullscreenAlarmActivity
 import com.ebsoft.shollu.widget.updateSholluWidgets
@@ -57,6 +58,11 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         // Reschedule next prayer alarms in background with goAsync() lifecycle protection.
         // A snoozed re-alert must NOT reschedule the recurring chain — the chain is already armed.
         if (!isSnoozed) {
+            // Immediately advance the ongoing countdown notification on prayer boundary via
+            // in-process conflated wakeup (zero Binder startService IPC, zero TOCTOU resurrection).
+            if (!isPrePrayer) {
+                OngoingNotificationService.requestRefreshIfRunning()
+            }
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {

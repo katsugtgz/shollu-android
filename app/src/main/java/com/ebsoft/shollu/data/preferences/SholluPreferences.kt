@@ -10,8 +10,30 @@ import com.ebsoft.shollu.data.update.CachedRelease
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+
+/**
+ * Atomic single-read snapshot of every preference needed by background schedulers,
+ * the Glance widget, and cold-start boot paths. Eliminates 6-8 sequential DataStore
+ * Flow subscriptions per run and prevents torn mid-write snapshots.
+ */
+data class SchedulePrefsSnapshot(
+    val city: City,
+    val calculationMethod: CalculationMethod,
+    val asrJuristic: AsrJuristic,
+    val ihtiyatMinutes: Int,
+    val hijriAdjustment: Int,
+    val customOffsets: Map<String, Int>,
+    val isPrePrayerAlertEnabled: Boolean,
+    val prePrayerMinutes: Int,
+    val themeMode: ThemeMode,
+    val isOngoingNotificationEnabled: Boolean,
+    val isSelectedCityGps: Boolean,
+    val alarmArmFingerprint: String?,
+    val reminderArmFingerprint: String?
+)
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     name = "shollu_settings",
@@ -92,27 +114,44 @@ class SholluPreferences(private val context: Context) {
         }
     }
 
-    val selectedCity: Flow<City> = safeDataStore.mapDistinct { prefs ->
-        City(
-            name = prefs[SELECTED_CITY_NAME] ?: "Jakarta (DKI Jakarta)",
-            province = "DKI Jakarta",
-            country = "Indonesia",
-            latitude = prefs[SELECTED_LATITUDE] ?: -6.2088,
-            longitude = prefs[SELECTED_LONGITUDE] ?: 106.8456,
-            elevation = prefs[SELECTED_ELEVATION] ?: 8.0,
-            timezone = prefs[SELECTED_TIMEZONE] ?: 7.0
-        )
+    private fun Preferences.toCity(): City = City(
+        name = this[SELECTED_CITY_NAME] ?: "Jakarta (DKI Jakarta)",
+        province = "DKI Jakarta",
+        country = "Indonesia",
+        latitude = this[SELECTED_LATITUDE] ?: -6.2088,
+        longitude = this[SELECTED_LONGITUDE] ?: 106.8456,
+        elevation = this[SELECTED_ELEVATION] ?: 8.0,
+        timezone = this[SELECTED_TIMEZONE] ?: 7.0
+    )
+
+    private fun Preferences.toCalculationMethod(): CalculationMethod {
+        val name = this[CALCULATION_METHOD] ?: CalculationMethod.KEMENAG_RI.name
+        return try { CalculationMethod.valueOf(name) } catch (_: Exception) { CalculationMethod.KEMENAG_RI }
     }
 
-    val calculationMethod: Flow<CalculationMethod> = safeDataStore.mapDistinct { prefs ->
-        val name = prefs[CALCULATION_METHOD] ?: CalculationMethod.KEMENAG_RI.name
-        try { CalculationMethod.valueOf(name) } catch (e: Exception) { CalculationMethod.KEMENAG_RI }
+    private fun Preferences.toAsrJuristic(): AsrJuristic {
+        val name = this[ASR_JURISTIC] ?: AsrJuristic.STANDARD.name
+        return try { AsrJuristic.valueOf(name) } catch (_: Exception) { AsrJuristic.STANDARD }
     }
 
-    val asrJuristic: Flow<AsrJuristic> = safeDataStore.mapDistinct { prefs ->
-        val name = prefs[ASR_JURISTIC] ?: AsrJuristic.STANDARD.name
-        try { AsrJuristic.valueOf(name) } catch (e: Exception) { AsrJuristic.STANDARD }
+    private fun Preferences.toThemeMode(): ThemeMode {
+        val name = this[THEME_MODE] ?: ThemeMode.EMERALD.name
+        return try { ThemeMode.valueOf(name) } catch (_: Exception) { ThemeMode.EMERALD }
     }
+
+    private fun Preferences.toCustomOffsets(): Map<String, Int> = mapOf(
+        "SUBUH" to (this[OFFSET_SUBUH] ?: 0),
+        "DZUHUR" to (this[OFFSET_DZUHUR] ?: 0),
+        "ASHAR" to (this[OFFSET_ASHAR] ?: 0),
+        "MAGHRIB" to (this[OFFSET_MAGHRIB] ?: 0),
+        "ISYA" to (this[OFFSET_ISYA] ?: 0)
+    )
+
+    val selectedCity: Flow<City> = safeDataStore.mapDistinct { it.toCity() }
+
+    val calculationMethod: Flow<CalculationMethod> = safeDataStore.mapDistinct { it.toCalculationMethod() }
+
+    val asrJuristic: Flow<AsrJuristic> = safeDataStore.mapDistinct { it.toAsrJuristic() }
 
     val ihtiyatMinutes: Flow<Int> = safeDataStore.mapDistinct { prefs ->
         prefs[IHTIYAT_MINUTES] ?: 2
@@ -146,25 +185,14 @@ class SholluPreferences(private val context: Context) {
         prefs[IQOMAH_MINUTES] ?: 10
     }
 
-    val themeMode: Flow<ThemeMode> = safeDataStore.mapDistinct { prefs ->
-        val name = prefs[THEME_MODE] ?: ThemeMode.EMERALD.name
-        try { ThemeMode.valueOf(name) } catch (e: Exception) { ThemeMode.EMERALD }
-    }
+    val themeMode: Flow<ThemeMode> = safeDataStore.mapDistinct { it.toThemeMode() }
 
     val appLanguage: Flow<AppLanguage> = safeDataStore.mapDistinct { prefs ->
         val name = prefs[APP_LANGUAGE] ?: AppLanguage.INDONESIAN.name
         try { AppLanguage.valueOf(name) } catch (e: Exception) { AppLanguage.INDONESIAN }
     }
 
-    val customOffsets: Flow<Map<String, Int>> = safeDataStore.mapDistinct { prefs ->
-        mapOf(
-            "SUBUH" to (prefs[OFFSET_SUBUH] ?: 0),
-            "DZUHUR" to (prefs[OFFSET_DZUHUR] ?: 0),
-            "ASHAR" to (prefs[OFFSET_ASHAR] ?: 0),
-            "MAGHRIB" to (prefs[OFFSET_MAGHRIB] ?: 0),
-            "ISYA" to (prefs[OFFSET_ISYA] ?: 0)
-        )
-    }
+    val customOffsets: Flow<Map<String, Int>> = safeDataStore.mapDistinct { it.toCustomOffsets() }
 
     /** True when the selected city was GPS-derived (offset from lat/lon via GpsOffset). */
     val isSelectedCityGps: Flow<Boolean> = safeDataStore.mapDistinct { prefs ->
@@ -174,6 +202,29 @@ class SholluPreferences(private val context: Context) {
     /** Seeded-once marker: true once default presets have been seeded (successfully). */
     val defaultPresetsSeeded: Flow<Boolean> = safeDataStore.mapDistinct { prefs ->
         prefs[DEFAULT_PRESETS_SEEDED] ?: false
+    }
+
+    /**
+     * Read all schedule/widget/boot preferences from ONE single DataStore emission.
+     * Reuses the same mappers as the individual Flows so defaults can never drift.
+     */
+    suspend fun readScheduleSnapshot(): SchedulePrefsSnapshot {
+        val prefs = safeDataStore.first()
+        return SchedulePrefsSnapshot(
+            city = prefs.toCity(),
+            calculationMethod = prefs.toCalculationMethod(),
+            asrJuristic = prefs.toAsrJuristic(),
+            ihtiyatMinutes = prefs[IHTIYAT_MINUTES] ?: 2,
+            hijriAdjustment = prefs[HIJRI_ADJUSTMENT] ?: 0,
+            customOffsets = prefs.toCustomOffsets(),
+            isPrePrayerAlertEnabled = prefs[PRE_PRAYER_ALERT] ?: true,
+            prePrayerMinutes = prefs[PRE_PRAYER_MINUTES] ?: 10,
+            themeMode = prefs.toThemeMode(),
+            isOngoingNotificationEnabled = prefs[ONGOING_NOTIFICATION] ?: true,
+            isSelectedCityGps = prefs[SELECTED_CITY_IS_GPS] ?: false,
+            alarmArmFingerprint = prefs[ALARM_ARM_FINGERPRINT],
+            reminderArmFingerprint = prefs[REMINDER_ARM_FINGERPRINT]
+        )
     }
 
     /** 0 if unset. [ensureDefaultPresets] treats 0+seeded as generation 1. */

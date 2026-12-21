@@ -4,12 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import com.ebsoft.shollu.data.preferences.SholluPreferences
 import com.ebsoft.shollu.service.OngoingNotificationService
 import com.ebsoft.shollu.widget.updateSholluWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BootCompletedReceiver : BroadcastReceiver() {
@@ -25,14 +23,14 @@ class BootCompletedReceiver : BroadcastReceiver() {
             val scope = CoroutineScope(Dispatchers.IO)
             scope.launch {
                 try {
-                    val preferences = SholluPreferences(context)
+                    val preferences = com.ebsoft.shollu.SholluApplication.preferencesOf(context)
+                    val snap = preferences.readScheduleSnapshot()
 
                     // 0. GPS city timezone re-derivation: offset is GpsOffset(lat, lon).
                     //    Only ACTION_TIMEZONE_CHANGED (ACTION_TIME_CHANGED never does);
                     //    fixed-list cities are never touched. Re-derive BEFORE rescheduling.
-                    val isGpsCity = preferences.isSelectedCityGps.first()
-                    if (AlarmTime.shouldRederiveGpsTimezone(action, isGpsCity)) {
-                        val city = preferences.selectedCity.first()
+                    if (AlarmTime.shouldRederiveGpsTimezone(action, snap.isSelectedCityGps)) {
+                        val city = snap.city
                         val fallbackHours = com.ebsoft.shollu.engine.GpsOffset.deviceFallbackHours()
                         val newOffsetHours = com.ebsoft.shollu.engine.GpsOffset.offsetHours(
                             city.latitude,
@@ -62,8 +60,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     updateSholluWidgets(context)
 
                     // 3. Restart Ongoing Status Bar Countdown if enabled
-                    val isOngoingEnabled = preferences.isOngoingNotificationEnabled.first()
-                    if (isOngoingEnabled) {
+                    if (snap.isOngoingNotificationEnabled) {
                         val ongoingIntent = Intent(context, OngoingNotificationService::class.java).apply {
                             this.action = OngoingNotificationService.ACTION_START_ONGOING
                         }

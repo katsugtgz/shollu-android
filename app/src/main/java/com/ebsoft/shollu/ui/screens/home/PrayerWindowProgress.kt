@@ -26,7 +26,7 @@ fun prayerSlotStatus(
 ): PrayerSlotStatus = when {
     isNext -> PrayerSlotStatus.NEXT
     !isValid -> PrayerSlotStatus.UPCOMING
-    slotTime.isBefore(cityNow) -> PrayerSlotStatus.PASSED
+    !slotTime.isAfter(cityNow) -> PrayerSlotStatus.PASSED
     else -> PrayerSlotStatus.UPCOMING
 }
 
@@ -61,14 +61,16 @@ private val majorPrayerOrder = listOf(
 )
 
 /**
- * Computes normalized elapsed progress (`0f..1f`) across the current inter-prayer window in the
- * city's wall-clock frame. Returns `null` when the span is degenerate (`<= 0` seconds).
+ * Returns the `(previousAnchor, nextTarget)` wall-clock bounds of the current inter-prayer
+ * window in the city's frame, or `null` when degenerate (`<= 0` seconds). Allows 1 Hz UI
+ * tickers to precompute epoch bounds once per window and compute progress with a single
+ * subtraction/division instead of allocating lists and Durations every second.
  */
-fun prayerWindowProgress(
+fun prayerWindowAnchors(
     today: PrayerTimes,
     tomorrow: PrayerTimes,
     cityNow: LocalDateTime
-): Float? {
+): Pair<LocalDateTime, LocalDateTime>? {
     val validTodayTimes = majorPrayerOrder
         .filter { today.isValidMajor(it) }
         .map { LocalDateTime.of(today.date, today.getTimeFor(it)) }
@@ -84,6 +86,20 @@ fun prayerWindowProgress(
 
     val totalSeconds = Duration.between(previousAnchor, nextTargetDateTime).seconds
     if (totalSeconds <= 0L) return null
+    return previousAnchor to nextTargetDateTime
+}
+
+/**
+ * Computes normalized elapsed progress (`0f..1f`) across the current inter-prayer window in the
+ * city's wall-clock frame. Returns `null` when the span is degenerate (`<= 0` seconds).
+ */
+fun prayerWindowProgress(
+    today: PrayerTimes,
+    tomorrow: PrayerTimes,
+    cityNow: LocalDateTime
+): Float? {
+    val (previousAnchor, nextTargetDateTime) = prayerWindowAnchors(today, tomorrow, cityNow) ?: return null
+    val totalSeconds = Duration.between(previousAnchor, nextTargetDateTime).seconds
     val elapsedSeconds = Duration.between(previousAnchor, cityNow).seconds
     return (elapsedSeconds.toDouble() / totalSeconds.toDouble()).toFloat().coerceIn(0f, 1f)
 }

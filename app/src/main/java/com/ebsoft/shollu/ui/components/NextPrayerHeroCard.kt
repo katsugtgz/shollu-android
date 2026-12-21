@@ -29,6 +29,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,13 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ebsoft.shollu.data.model.PrayerTimes
 import com.ebsoft.shollu.receiver.AlarmTime
-import com.ebsoft.shollu.ui.screens.home.prayerWindowProgress
+import com.ebsoft.shollu.ui.screens.home.prayerWindowAnchors
 import com.ebsoft.shollu.ui.theme.SholluLoadingIndicator
 import com.ebsoft.shollu.ui.theme.SholluWavyLinearProgress
 import com.ebsoft.shollu.ui.theme.sholluDisplaySmallEmphasized
 import com.ebsoft.shollu.ui.theme.sholluHeadlineSmallEmphasized
 import com.ebsoft.shollu.ui.theme.tabular
-import java.util.Locale
 
 @Composable
 fun NextPrayerHeroCard(
@@ -68,36 +69,31 @@ fun NextPrayerHeroCard(
     onLocationClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val deviceEpochMillis = clockState.value
-    val cityNow = AlarmTime.cityWallClockNow(deviceEpochMillis, timezoneHours)
-
-    val cityDate = cityNow.toLocalDate()
+    // Isolate minute-level header/target state from the 1 Hz clock so the outer card
+    // (gradient, Rub el Hizb geometric Canvas, pills, prayer name/time) recomposes at
+    // most once per minute instead of every second — only HeroCountdownFooter ticks at 1 Hz.
+    val cityMinuteDateTime by remember(clockState, timezoneHours) {
+        derivedStateOf {
+            val dt = AlarmTime.cityWallClockNow(clockState.value, timezoneHours)
+            java.time.LocalDateTime.of(dt.toLocalDate(), java.time.LocalTime.of(dt.hour, dt.minute))
+        }
+    }
+    val cityDate = cityMinuteDateTime.toLocalDate()
     val datedSchedule = schedule?.takeIf { (today, tomorrow) ->
         today.date == cityDate && tomorrow.date == cityDate.plusDays(1)
     }
-    val target = datedSchedule?.let { (today, tomorrow) ->
-        today.getNextPrayerTarget(cityNow, tomorrow)
+    val target = remember(datedSchedule, cityMinuteDateTime) {
+        datedSchedule?.let { (today, tomorrow) ->
+            today.getNextPrayerTarget(cityMinuteDateTime, tomorrow)
+        }
     }
-    val windowProgress = datedSchedule?.let { (today, tomorrow) ->
-        prayerWindowProgress(today = today, tomorrow = tomorrow, cityNow = cityNow)
-    }
-
-    val totalSeconds = target?.let { (_, _, targetDateTime) ->
-        AlarmTime.remainingSecondsUntilCityWall(
-            target = targetDateTime,
-            timezoneHours = timezoneHours,
-            deviceEpochMillis = deviceEpochMillis
-        )
-    } ?: 0L
-
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-
-    val countdownText = if (target != null) {
-        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        "--:--:--"
+    val windowEpochBounds = remember(datedSchedule, cityMinuteDateTime, timezoneHours) {
+        datedSchedule?.let { (today, tomorrow) ->
+            prayerWindowAnchors(today, tomorrow, cityMinuteDateTime)?.let { (prevDt, nextDt) ->
+                AlarmTime.epochMillisForCity(prevDt, timezoneHours) to
+                    AlarmTime.epochMillisForCity(nextDt, timezoneHours)
+            }
+        }
     }
 
     val colorScheme = MaterialTheme.colorScheme
@@ -118,7 +114,7 @@ fun NextPrayerHeroCard(
     }
     val heroBrush = remember(heroPalette) { Brush.verticalGradient(colors = heroPalette) }
 
-    val targetIsTomorrow = target != null && target.third.toLocalDate() != cityNow.toLocalDate()
+    val targetIsTomorrow = target != null && target.third.toLocalDate() != cityDate
     val prayerName = target?.first?.displayName ?: "Memuat jadwal…"
     val prayerTimeText = target?.second?.format(PrayerTimes.HM_FORMATTER) ?: "--:--"
     val timezoneLabel = remember(timezoneHours) { AlarmTime.timezoneLabel(timezoneHours) }
@@ -284,67 +280,102 @@ fun NextPrayerHeroCard(
                 Spacer(modifier = Modifier.height(bottomGap))
 
                 // Bottom: Frosted Countdown Capsule + M3 Expressive Wavy Window Progress
-                Surface(
-                    color = heroContentColor.copy(alpha = 0.12f),
-                    contentColor = heroContentColor,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (target == null) {
-                                    SholluLoadingIndicator(
-                                        modifier = Modifier.size(22.dp),
-                                        color = heroContentColor
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Schedule,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (target == null) "Memuat jadwal…" else "Sisa Waktu",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = heroContentColor.copy(alpha = 0.90f)
-                                )
-                            }
+                // Leaf composable owns the 1 Hz clockState read so outer hero chrome stays idle.
+                HeroCountdownFooter(
+                    windowEpochBounds = windowEpochBounds,
+                    targetDateTime = target?.third,
+                    timezoneHours = timezoneHours,
+                    clockState = clockState,
+                    heroContentColor = heroContentColor
+                )
+            }
+        }
+    }
+}
 
-                            if (target != null) {
-                                Text(
-                                    text = countdownText,
-                                    style = sholluHeadlineSmallEmphasized().tabular(),
-                                    color = heroContentColor,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
+@Composable
+private fun HeroCountdownFooter(
+    windowEpochBounds: Pair<Long, Long>?,
+    targetDateTime: java.time.LocalDateTime?,
+    timezoneHours: Double,
+    clockState: State<Long>,
+    heroContentColor: Color
+) {
+    val deviceEpochMillis = clockState.value
+    val targetEpochMillis = remember(targetDateTime, timezoneHours) {
+        targetDateTime?.let { AlarmTime.epochMillisForCity(it, timezoneHours) }
+    }
+    val countdownText = if (targetEpochMillis != null) {
+        val totalSeconds = ((targetEpochMillis - deviceEpochMillis) / 1000L).coerceAtLeast(0L)
+        AlarmTime.formatCountdownHms(totalSeconds)
+    } else {
+        "--:--:--"
+    }
+    // O(1) zero-allocation progress calculation from precomputed prayer-window epoch bounds.
+    val windowProgress = windowEpochBounds?.let { (prevEpoch, nextEpoch) ->
+        val totalMillis = nextEpoch - prevEpoch
+        if (totalMillis <= 0L) null
+        else ((deviceEpochMillis - prevEpoch).toDouble() / totalMillis.toDouble()).toFloat().coerceIn(0f, 1f)
+    }
 
-                        if (windowProgress != null) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            SholluWavyLinearProgress(
-                                progress = { windowProgress },
-                                color = heroContentColor,
-                                trackColor = heroContentColor.copy(alpha = 0.50f),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+    Surface(
+        color = heroContentColor.copy(alpha = 0.12f),
+        contentColor = heroContentColor,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (targetEpochMillis == null) {
+                        SholluLoadingIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = heroContentColor
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (targetEpochMillis == null) "Memuat jadwal…" else "Sisa Waktu",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = heroContentColor.copy(alpha = 0.90f)
+                    )
                 }
+
+                if (targetEpochMillis != null) {
+                    Text(
+                        text = countdownText,
+                        style = sholluHeadlineSmallEmphasized().tabular(),
+                        color = heroContentColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            if (windowProgress != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SholluWavyLinearProgress(
+                    progress = { windowProgress },
+                    color = heroContentColor,
+                    trackColor = heroContentColor.copy(alpha = 0.50f),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

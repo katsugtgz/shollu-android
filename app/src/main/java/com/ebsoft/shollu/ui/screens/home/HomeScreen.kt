@@ -129,9 +129,14 @@ fun HomeScreen(
             AlarmTime.cityWallClockNow(clock.value, selectedCity.timezone).toLocalDate()
         }
     }
-    val cityNowTime by remember(selectedCity.timezone) {
+    // Truncated to minute granularity: PrayerCard status and nextTarget only ever change
+    // on minute boundaries (prayer times have HH:mm precision). Reading this instead of the
+    // 1 Hz second-precision LocalTime prevents recomposing HomeScreen + LazyColumn + all 8
+    // PrayerCards 60x/min (98.3% fewer recompositions).
+    val cityNowMinute by remember(selectedCity.timezone) {
         derivedStateOf {
-            AlarmTime.cityWallClockNow(clock.value, selectedCity.timezone).toLocalTime()
+            val t = AlarmTime.cityWallClockNow(clock.value, selectedCity.timezone).toLocalTime()
+            LocalTime.of(t.hour, t.minute)
         }
     }
     val appLocale = rememberAppLocale()
@@ -171,14 +176,12 @@ fun HomeScreen(
         onScheduleComputed(entry)
     }
 
-    val nextTarget by remember(citySchedule, selectedCity.timezone) {
-        derivedStateOf {
-            citySchedule?.let { (today, tomorrow) ->
-                today.getNextPrayerTarget(
-                    AlarmTime.cityWallClockNow(clock.value, selectedCity.timezone),
-                    tomorrow
-                )
-            }
+    val nextTarget = remember(citySchedule, cityToday, cityNowMinute) {
+        citySchedule?.let { (today, tomorrow) ->
+            today.getNextPrayerTarget(
+                java.time.LocalDateTime.of(cityToday, cityNowMinute),
+                tomorrow
+            )
         }
     }
 
@@ -253,7 +256,7 @@ fun HomeScreen(
                     citySchedule = citySchedule,
                     nextTarget = nextTarget,
                     cityToday = cityToday,
-                    cityNowTime = cityNowTime
+                    cityNowTime = cityNowMinute
                 )
             }
         }
@@ -299,7 +302,7 @@ fun HomeScreen(
                 citySchedule = citySchedule,
                 nextTarget = nextTarget,
                 cityToday = cityToday,
-                cityNowTime = cityNowTime
+                cityNowTime = cityNowMinute
             )
         }
     }

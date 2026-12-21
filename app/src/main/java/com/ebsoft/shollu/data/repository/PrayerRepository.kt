@@ -97,12 +97,15 @@ class PrayerRepository(
     override fun calculateForDateSync(date: LocalDate): PrayerTimes {
         return try {
             runBlocking(Dispatchers.IO) {
-                val city = preferences.selectedCity.first()
-                val method = preferences.calculationMethod.first()
-                val juristic = preferences.asrJuristic.first()
-                val ihtiyat = preferences.ihtiyatMinutes.first()
-                val offsets = preferences.customOffsets.first()
-                calculateForDate(date, city, method, juristic, ihtiyat, offsets)
+                val snap = preferences.readScheduleSnapshot()
+                calculateForDate(
+                    date = date,
+                    city = snap.city,
+                    method = snap.calculationMethod,
+                    juristic = snap.asrJuristic,
+                    ihtiyat = snap.ihtiyatMinutes,
+                    offsets = snap.customOffsets
+                )
             }
         } catch (e: Exception) {
             calculateForDate(

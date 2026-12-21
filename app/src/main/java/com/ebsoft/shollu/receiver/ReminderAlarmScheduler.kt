@@ -11,13 +11,10 @@ import com.ebsoft.shollu.data.db.entity.ReminderEntity
 import com.ebsoft.shollu.data.db.entity.ReminderType
 import com.ebsoft.shollu.data.model.AsrJuristic
 import com.ebsoft.shollu.data.model.CalculationMethod
-import com.ebsoft.shollu.data.preferences.SholluPreferences
-import com.ebsoft.shollu.data.repository.PrayerRepository
 import com.ebsoft.shollu.engine.HijriCalendarHelper
 import com.ebsoft.shollu.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
@@ -253,20 +250,20 @@ object ReminderAlarmScheduler {
         rescheduleMutex.withLock {
             val db = SholluDatabase.getDatabase(context, CoroutineScope(Dispatchers.IO))
             val activeReminders = db.reminderDao().getActiveReminders()
-            // One preference read for the whole batch INSIDE the lock; the CITY's fixed offset
-            // decides both the ONCE-expiry check and every epoch conversion (city frame, never
-            // the device zone). Serializing the read+arm pair is what makes concurrent runs
-            // act on a consistent city snapshot instead of a torn mix of offsets.
-            val preferences = SholluPreferences(context)
-            val city = preferences.selectedCity.first()
-            val method = preferences.calculationMethod.first()
-            val juristic = preferences.asrJuristic.first()
-            val ihtiyat = preferences.ihtiyatMinutes.first()
-            val offsets = preferences.customOffsets.first()
-            val hijriAdjustment = preferences.hijriAdjustment.first()
+            // One atomic preference read for the whole batch INSIDE the lock; the CITY's fixed
+            // offset decides both the ONCE-expiry check and every epoch conversion (city frame,
+            // never the device zone). Also reuses the warm 400-entry PrayerRepository LRU.
+            val preferences = com.ebsoft.shollu.SholluApplication.preferencesOf(context)
+            val prayerRepository = com.ebsoft.shollu.SholluApplication.prayerRepositoryOf(context)
+            val snap = preferences.readScheduleSnapshot()
+            val city = snap.city
+            val method = snap.calculationMethod
+            val juristic = snap.asrJuristic
+            val ihtiyat = snap.ihtiyatMinutes
+            val offsets = snap.customOffsets
+            val hijriAdjustment = snap.hijriAdjustment
             val timezoneHours = city.timezone
             val cityNow = AlarmTime.cityWallClockNow(timezoneHours = timezoneHours)
-            val prayerRepository = PrayerRepository(preferences)
             val subuhForDate: (LocalDate) -> LocalTime? = { date ->
                 val times = prayerRepository.calculateForDate(
                     date, city, method, juristic, ihtiyat, offsets
@@ -290,7 +287,7 @@ object ReminderAlarmScheduler {
                 offsets,
                 hijriAdjustment
             )
-            val persistedFingerprint = if (skipIfUnchanged) preferences.reminderArmFingerprint.first() else null
+            val persistedFingerprint = if (skipIfUnchanged) snap.reminderArmFingerprint else null
             if (!reschedulingAfterBoot &&
                 skipIfUnchanged &&
                 AlarmScheduler.shouldSkipArm(persistedFingerprint, fingerprint) &&
@@ -352,14 +349,15 @@ object ReminderAlarmScheduler {
                 onInactive = { cancelReminderLocked(context, it) }
             ) ?: return@withLock
 
-            val preferences = SholluPreferences(context)
-            val city = preferences.selectedCity.first()
-            val method = preferences.calculationMethod.first()
-            val juristic = preferences.asrJuristic.first()
-            val ihtiyat = preferences.ihtiyatMinutes.first()
-            val offsets = preferences.customOffsets.first()
-            val hijriAdjustment = preferences.hijriAdjustment.first()
-            val prayerRepository = PrayerRepository(preferences)
+            val preferences = com.ebsoft.shollu.SholluApplication.preferencesOf(context)
+            val prayerRepository = com.ebsoft.shollu.SholluApplication.prayerRepositoryOf(context)
+            val snap = preferences.readScheduleSnapshot()
+            val city = snap.city
+            val method = snap.calculationMethod
+            val juristic = snap.asrJuristic
+            val ihtiyat = snap.ihtiyatMinutes
+            val offsets = snap.customOffsets
+            val hijriAdjustment = snap.hijriAdjustment
             val subuhForDate: (LocalDate) -> LocalTime? = { date ->
                 val times = prayerRepository.calculateForDate(
                     date, city, method, juristic, ihtiyat, offsets
