@@ -281,4 +281,40 @@ class AlarmSchedulerRound2Test {
         assertEquals("10 even MAIN codes in a 2-date window", 10, codes.count { it % 2 == 0 })
         assertEquals("10 odd PRE codes in a 2-date window", 10, codes.count { it % 2 == 1 })
     }
+
+    /**
+     * Snooze label must ignore polar-invalid Subuh/Isya midnight placeholders (`00:00`) so an
+     * invalid Isya never overrides valid Dzuhur/Ashar/Maghrib prayers, while retaining the
+     * ISYA fallback before the day's first valid prayer.
+     */
+    @Test
+    fun testCurrentPrayerExcludesInvalidSubuhAndIsyaPlaceholders() {
+        val polar = fixedTimes().copy(
+            subuh = LocalTime.MIDNIGHT,
+            isya = LocalTime.MIDNIGHT,
+            isSubuhValid = false,
+            isIsyaValid = false
+        )
+
+        assertEquals(
+            "Before first valid prayer (Dzuhur), fallback remains ISYA (not invalid SUBUH 00:00)",
+            PrayerType.ISYA,
+            AlarmScheduler.currentPrayer(polar, LocalTime.of(9, 0))
+        )
+        assertEquals(
+            "After Dzuhur with invalid ISYA=00:00, current prayer must be DZUHUR",
+            PrayerType.DZUHUR,
+            AlarmScheduler.currentPrayer(polar, LocalTime.of(13, 0))
+        )
+        assertEquals(
+            "After Ashar with invalid ISYA=00:00, current prayer must be ASHAR",
+            PrayerType.ASHAR,
+            AlarmScheduler.currentPrayer(polar, LocalTime.of(16, 0))
+        )
+        assertEquals(
+            "After Maghrib with invalid ISYA=00:00, current prayer must be MAGHRIB",
+            PrayerType.MAGHRIB,
+            AlarmScheduler.currentPrayer(polar, LocalTime.of(20, 0))
+        )
+    }
 }

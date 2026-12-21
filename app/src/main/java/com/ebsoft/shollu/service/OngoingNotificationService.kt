@@ -88,10 +88,14 @@ class OngoingNotificationService : Service() {
 
     private data class PostedOngoingState(
         val targetEpochMillis: Long,
+        val nextRefreshEpochMillis: Long,
         val title: String,
-        val wallMillis: Long,
-        val elapsedMillis: Long,
-        val uptimeMillis: Long
+        // Clock reference actually sent to SystemUI's Chronometer (mutated ONLY on startForeground).
+        val postedWallMillis: Long,
+        val postedElapsedMillis: Long,
+        // Monotonic anchors for deep-sleep uptime-pause detection (may advance on skipped posts).
+        val sleepCheckElapsedMillis: Long,
+        val sleepCheckUptimeMillis: Long
     )
 
     // Single immutable snapshot of the last-posted notification state (no torn reads).
@@ -103,13 +107,14 @@ class OngoingNotificationService : Service() {
                 Intent.ACTION_SCREEN_ON -> {
                     val prev = lastPosted ?: return
                     if (shouldRefreshOngoingOnScreenOn(
-                            lastTargetEpochMillis = prev.targetEpochMillis,
+                            lastTargetEpochMillis = prev.nextRefreshEpochMillis,
                             nowWallMillis = System.currentTimeMillis(),
-                            lastPostedWallMillis = prev.wallMillis,
+                            lastPostedWallMillis = prev.postedWallMillis,
                             nowElapsedMillis = SystemClock.elapsedRealtime(),
-                            lastPostedElapsedMillis = prev.elapsedMillis,
+                            lastPostedElapsedMillis = prev.postedElapsedMillis,
                             nowUptimeMillis = SystemClock.uptimeMillis(),
-                            lastPostedUptimeMillis = prev.uptimeMillis
+                            lastPostedUptimeMillis = prev.sleepCheckUptimeMillis,
+                            lastSleepCheckElapsedMillis = prev.sleepCheckElapsedMillis
                         )
                     ) {
                         refreshTriggers.trySend(Unit)
@@ -257,6 +262,14 @@ class OngoingNotificationService : Service() {
 
                     // Convert using the CITY's fixed offset — never the device zone.
                     val targetEpochMillis = AlarmTime.epochMillisForCity(targetDateTime, config.city.timezone)
+                    val cityMidnightEpochMillis = AlarmTime.epochMillisForCity(
+                        now.toLocalDate().plusDays(1).atStartOfDay(),
+                        config.city.timezone
+                    )
+                    val nextRefreshEpochMillis = nextOngoingRefreshEpochMillis(
+                        targetEpochMillis = targetEpochMillis,
+                        cityMidnightEpochMillis = cityMidnightEpochMillis
+                    )
                     val prayerDisplayName = nextPrayerType.displayName
                     val formattedPrayerTime = nextPrayerTime.format(PrayerTimes.HM_FORMATTER)
                     // After today's last valid major the target is TOMORROW's slot — label it,
@@ -269,13 +282,14 @@ class OngoingNotificationService : Service() {
                         content = "${config.city.name} • Shollu Pengingat Sholat",
                         subText = "Hitung Mundur Sholat",
                         targetEpochMillis = targetEpochMillis,
+                        nextRefreshEpochMillis = nextRefreshEpochMillis,
                         session = session
                     )
 
-                    // Real-instant countdown: sleep directly until the next prayer boundary
-                    // (no 1-hour polling wakeups). Wakes early only on prayer alarm fire,
-                    // clock/timezone jump, or Doze/deep-sleep screen-on.
-                    val durationMillis = targetEpochMillis - System.currentTimeMillis()
+                    // Real-instant countdown: sleep until the earlier of the prayer boundary
+                    // and city midnight (so "(Besok)" clears at midnight with no hourly polling).
+                    // Wakes early only on prayer alarm fire, clock/timezone jump, or Doze screen-on.
+                    val durationMillis = nextRefreshEpochMillis - System.currentTimeMillis()
                     val sleepMillis = computeBoundarySleepMillis(durationMillis)
                     withTimeoutOrNull(sleepMillis) {
                         refreshTriggers.receive()
@@ -290,6 +304,7 @@ class OngoingNotificationService : Service() {
         content: String,
         subText: String,
         targetEpochMillis: Long,
+        nextRefreshEpochMillis: Long,
         session: Int
     ) {
         if (!postingEnabled) return
@@ -298,7 +313,7 @@ class OngoingNotificationService : Service() {
         val nowUptime = SystemClock.uptimeMillis()
         val prev = lastPosted
         val clockDrift = if (prev != null) {
-            (nowWall - prev.wallMillis) - (nowElapsed - prev.elapsedMillis)
+            (nowWall - prev.postedWallMillis) - (nowElapsed - prev.postedElapsedMillis)
         } else {
             0L
         }
@@ -310,12 +325,13 @@ class OngoingNotificationService : Service() {
                 clockDriftMillis = clockDrift
             )
         ) {
-            // Update uptime/elapsed anchor even when skipping IPC so a post-deep-sleep
-            // screen-on refresh doesn't re-trigger on every subsequent screen-on.
+            // Advance ONLY the sleep-check anchors (and nextRefreshEpochMillis), preserving
+            // postedWallMillis/postedElapsedMillis so cumulative clock drift against SystemUI's
+            // live Chronometer base is never masked across skipped refreshes.
             lastPosted = prev?.copy(
-                wallMillis = nowWall,
-                elapsedMillis = nowElapsed,
-                uptimeMillis = nowUptime
+                nextRefreshEpochMillis = nextRefreshEpochMillis,
+                sleepCheckElapsedMillis = nowElapsed,
+                sleepCheckUptimeMillis = nowUptime
             )
             return
         }
@@ -394,10 +410,12 @@ class OngoingNotificationService : Service() {
                 }
                 lastPosted = PostedOngoingState(
                     targetEpochMillis = targetEpochMillis,
+                    nextRefreshEpochMillis = nextRefreshEpochMillis,
                     title = title,
-                    wallMillis = nowWall,
-                    elapsedMillis = nowElapsed,
-                    uptimeMillis = nowUptime
+                    postedWallMillis = nowWall,
+                    postedElapsedMillis = nowElapsed,
+                    sleepCheckElapsedMillis = nowElapsed,
+                    sleepCheckUptimeMillis = nowUptime
                 )
                 _isRunning.value = true
             }

@@ -28,6 +28,17 @@ fun computeBoundarySleepMillis(durationMillis: Long): Long =
     (durationMillis.coerceAtLeast(1_000L)) + 1_000L
 
 /**
+ * Next scheduled wake-up instant for `OngoingNotificationService`: the earlier of the
+ * prayer target and the city's next midnight. When a target spans midnight (e.g., Isya ->
+ * tomorrow's Subuh labeled `"(Besok)"`), waking at city midnight drops the relative-day
+ * suffix cleanly without restoring hourly polling.
+ */
+fun nextOngoingRefreshEpochMillis(
+    targetEpochMillis: Long,
+    cityMidnightEpochMillis: Long
+): Long = minOf(targetEpochMillis, cityMidnightEpochMillis)
+
+/**
  * Dedupe gate for `OngoingNotificationService.updateNotification`: skips RemoteViews
  * inflation and `startForeground` IPC whenever the posted target, label, and wall-vs-elapsed
  * clock alignment are unchanged (within [DRIFT_TOLERANCE_MILLIS]).
@@ -68,13 +79,15 @@ fun shouldRefreshOngoingOnScreenOn(
     nowElapsedMillis: Long,
     lastPostedElapsedMillis: Long,
     nowUptimeMillis: Long = nowElapsedMillis,
-    lastPostedUptimeMillis: Long = lastPostedElapsedMillis
+    lastPostedUptimeMillis: Long = lastPostedElapsedMillis,
+    lastSleepCheckElapsedMillis: Long = lastPostedElapsedMillis
 ): Boolean {
     if (lastTargetEpochMillis == null) return false
     if (nowWallMillis >= lastTargetEpochMillis) return true
     val wallDelta = nowWallMillis - lastPostedWallMillis
     val elapsedDelta = nowElapsedMillis - lastPostedElapsedMillis
     if (abs(wallDelta - elapsedDelta) >= ONGOING_DRIFT_TOLERANCE_MILLIS) return true
+    val sleepElapsedDelta = nowElapsedMillis - lastSleepCheckElapsedMillis
     val uptimeDelta = nowUptimeMillis - lastPostedUptimeMillis
-    return abs(elapsedDelta - uptimeDelta) >= ONGOING_DRIFT_TOLERANCE_MILLIS
+    return abs(sleepElapsedDelta - uptimeDelta) >= ONGOING_DRIFT_TOLERANCE_MILLIS
 }

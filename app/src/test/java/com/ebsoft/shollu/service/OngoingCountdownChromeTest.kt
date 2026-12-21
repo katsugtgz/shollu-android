@@ -120,5 +120,39 @@ class OngoingCountdownChromeTest {
                 lastPostedUptimeMillis = postedElapsed
             )
         )
+
+        // After a skipped wakeup advanced sleepCheckElapsed/Uptime, cumulative wall drift
+        // against the original postedWall/postedElapsed must STILL trigger a resync.
+        assertTrue(
+            "Cumulative wall drift >= 2s against posted Chronometer base must trigger refresh even after sleepCheck anchors advanced",
+            shouldRefreshOngoingOnScreenOn(
+                lastTargetEpochMillis = targetEpoch,
+                nowWallMillis = postedWall + 602_400L, // +2.4s cumulative wall drift across two +1.2s ticks
+                lastPostedWallMillis = postedWall,
+                nowElapsedMillis = postedElapsed + 600_000L,
+                lastPostedElapsedMillis = postedElapsed,
+                nowUptimeMillis = postedElapsed + 600_000L,
+                lastPostedUptimeMillis = postedElapsed + 300_000L,
+                lastSleepCheckElapsedMillis = postedElapsed + 300_000L
+            )
+        )
+    }
+
+    @Test
+    fun testNextOngoingRefreshEpochMillisCapsAtCityMidnightWhenTargetSpansMidnight() {
+        val cityMidnight = 1_800_000_000_000L
+        val tomorrowSubuh = cityMidnight + 4L * 3_600_000L + 30L * 60_000L
+        val todayDzuhur = cityMidnight - 12L * 3_600_000L
+
+        assertEquals(
+            "Tomorrow's target must wake at city midnight to clear '(Besok)' label",
+            cityMidnight,
+            nextOngoingRefreshEpochMillis(tomorrowSubuh, cityMidnight)
+        )
+        assertEquals(
+            "Same-day target must wake directly at the prayer boundary",
+            todayDzuhur,
+            nextOngoingRefreshEpochMillis(todayDzuhur, cityMidnight)
+        )
     }
 }

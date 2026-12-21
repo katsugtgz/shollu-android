@@ -171,11 +171,14 @@ object AlarmScheduler {
 
     /**
      * The prayer currently in effect (most recently started) — used to label a snoozed re-alert.
-     * Before today's Subuh the still-active prayer is yesterday's Isya.
+     * Before today's first valid prayer the still-active prayer falls back to Isya.
+     * Polar-invalid Subuh/Isya placeholders (`00:00`) are excluded from comparisons so an
+     * invalid Isya placeholder never overrides valid Dzuhur/Ashar/Maghrib prayers.
      */
     fun currentPrayer(times: PrayerTimes, now: LocalTime): PrayerType {
         var current = PrayerType.ISYA
         for (type in MAJOR_PRAYERS) {
+            if (!isPrayerValid(type, times)) continue
             if (!now.isBefore(times.getTimeFor(type))) current = type
         }
         return current
