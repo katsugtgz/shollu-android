@@ -105,4 +105,20 @@ class AlarmTimeRound2Test {
         assertEquals("UTC+0", AlarmTime.timezoneLabel(0.0, "United Kingdom"))
         assertEquals("UTC+5:30", AlarmTime.timezoneLabel(5.5, "India"))
     }
+
+    @Test
+    fun testFormatCountdownHmsMatchesStringFormat() {
+        val samples = listOf(-10L, 0L, 1L, 59L, 60L, 3661L, 35999L, 86399L, 359999L, 360000L, 360309L)
+        for (s in samples) {
+            val safe = s.coerceAtLeast(0L)
+            val expected = String.format(
+                java.util.Locale.US,
+                "%02d:%02d:%02d",
+                safe / 3600L,
+                (safe % 3600L) / 60L,
+                safe % 60L
+            )
+            assertEquals("Mismatch for $s seconds", expected, AlarmTime.formatCountdownHms(s))
+        }
+    }
 }

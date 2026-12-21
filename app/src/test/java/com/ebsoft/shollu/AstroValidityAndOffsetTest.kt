@@ -121,4 +121,26 @@ class AstroValidityAndOffsetTest {
             1e-9
         )
     }
+
+    @Test
+    fun testPolarDayMaghribClampsTwelveHoursAfterNoon() {
+        // Tromso (69.65N) on June 21: Midnight Sun (cosH < -1 for sunrise/sunset).
+        // Maghrib must clamp to noon + 12h (~00:44), never collapsing onto solar noon (~12:44).
+        val times = AstroCalculator.calculate(
+            date = londonSummer,
+            latitude = 69.6492,
+            longitude = 18.9553,
+            timezone = 2.0,
+            method = CalculationMethod.KEMENAG_RI,
+            asrJuristic = AsrJuristic.STANDARD,
+            ihtiyatMinutes = 0
+        )
+
+        assertFalse("Subuh must be invalid during Polar Day", times.isSubuhValid)
+        assertFalse("Isya must be invalid during Polar Day", times.isIsyaValid)
+        val noonMin = times.dzuhur.hour * 60 + times.dzuhur.minute
+        val maghribMin = times.maghrib.hour * 60 + times.maghrib.minute
+        val delta = ((maghribMin - noonMin) + 1440) % 1440
+        assertEquals("Polar Day Maghrib must be 12 hours after solar noon", 720, delta)
+    }
 }

@@ -54,6 +54,9 @@ class FloatingDropzoneService : Service() {
 
     /** True while the dragged pill's center is inside the bottom ✕ pad's hit area. */
     private var isOverDismissTarget = false
+    // Reused across 60-120 Hz drag ACTION_MOVE frames to avoid per-frame IntArray allocations.
+    private val pillLoc = IntArray(2)
+    private val targetLoc = IntArray(2)
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
     private var updateJob: Job? = null
 
@@ -301,6 +304,11 @@ class FloatingDropzoneService : Service() {
             var cachedConfig: ScheduleConfigKey? = null
             var cachedTodayTimes: PrayerTimes? = null
             var cachedTomorrowTimes: PrayerTimes? = null
+            var cachedTargetEpochMillis = Long.MIN_VALUE
+            var cachedMidnightEpochMillis = Long.MIN_VALUE
+            var lastNowEpochMillis = Long.MIN_VALUE
+            var cachedTargetPrefix = ""
+            var lastFormatted: String? = null
             var configWaitTicks = 0
 
             while (isActive) {
@@ -317,63 +325,60 @@ class FloatingDropzoneService : Service() {
                 }
                 configWaitTicks = 0
 
-                // "Now" in the CITY's frame of reference: prayer times are city wall times,
-                // so both the day bucketing and the next-prayer comparison must never use the
-                // device zone.
-                val now = AlarmTime.cityWallClockNow(timezoneHours = config.city.timezone)
-                val today = now.toLocalDate()
+                val nowEpochMillis = System.currentTimeMillis()
+                // Fast path: while inside the same prayer window, same city day (so "(Besok)"
+                // flips cleanly at midnight), forward-moving clock (so backward clock jumps
+                // recompute immediately), and unchanged config, subtract two Longs only.
+                val needsRecompute = cachedConfig != config ||
+                    nowEpochMillis >= cachedTargetEpochMillis ||
+                    nowEpochMillis >= cachedMidnightEpochMillis ||
+                    nowEpochMillis < lastNowEpochMillis
+                lastNowEpochMillis = nowEpochMillis
 
-                // Recompute when the day changed OR any schedule-affecting preference changed.
-                if (cachedDate != today || cachedConfig != config || cachedTodayTimes == null || cachedTomorrowTimes == null) {
-                    cachedDate = today
-                    cachedConfig = config
-                    cachedTodayTimes = prayerRepository.calculateForDate(
-                        date = today,
-                        city = config.city,
-                        method = config.method,
-                        juristic = config.juristic,
-                        ihtiyat = config.ihtiyatMinutes,
-                        offsets = config.customOffsets
+                if (needsRecompute) {
+                    val now = AlarmTime.cityWallClockNow(nowEpochMillis, timezoneHours = config.city.timezone)
+                    val today = now.toLocalDate()
+                    cachedMidnightEpochMillis = AlarmTime.epochMillisForCity(
+                        today.plusDays(1).atStartOfDay(),
+                        config.city.timezone
                     )
-                    cachedTomorrowTimes = prayerRepository.calculateForDate(
-                        date = today.plusDays(1),
-                        city = config.city,
-                        method = config.method,
-                        juristic = config.juristic,
-                        ihtiyat = config.ihtiyatMinutes,
-                        offsets = config.customOffsets
-                    )
+
+                    if (cachedDate != today || cachedConfig != config || cachedTodayTimes == null || cachedTomorrowTimes == null) {
+                        cachedDate = today
+                        cachedConfig = config
+                        cachedTodayTimes = prayerRepository.calculateForDate(
+                            date = today,
+                            city = config.city,
+                            method = config.method,
+                            juristic = config.juristic,
+                            ihtiyat = config.ihtiyatMinutes,
+                            offsets = config.customOffsets
+                        )
+                        cachedTomorrowTimes = prayerRepository.calculateForDate(
+                            date = today.plusDays(1),
+                            city = config.city,
+                            method = config.method,
+                            juristic = config.juristic,
+                            ihtiyat = config.ihtiyatMinutes,
+                            offsets = config.customOffsets
+                        )
+                    }
+
+                    val (effectiveTargetType, effectiveTargetTime, targetDateTime) =
+                        cachedTodayTimes.getNextPrayerTarget(now, cachedTomorrowTimes)
+
+                    cachedTargetEpochMillis = AlarmTime.epochMillisForCity(targetDateTime, config.city.timezone)
+                    val targetIsTomorrow = targetDateTime.toLocalDate() != today
+                    val prayerName = effectiveTargetType.displayName + if (targetIsTomorrow) " (Besok)" else ""
+                    cachedTargetPrefix = "$prayerName ${effectiveTargetTime.format(PrayerTimes.HM_FORMATTER)}"
                 }
 
-                // Shared target logic incl. after-Isya rollover to tomorrow's (real) Subuh.
-                val (effectiveTargetType, effectiveTargetTime, targetDateTime) =
-                    cachedTodayTimes.getNextPrayerTarget(now, cachedTomorrowTimes)
-
-                // Real-instant countdown: epoch delta through the city's fixed offset —
-                // comparing city wall times with device LocalDateTime.now() would miscount
-                // whenever the device zone differs from the city.
-                val totalSeconds = AlarmTime.remainingSecondsUntilCityWall(
-                    target = targetDateTime,
-                    timezoneHours = config.city.timezone,
-                    deviceEpochMillis = System.currentTimeMillis()
-                )
-
-                val m = (totalSeconds % 3600) / 60
-                val s = totalSeconds % 60
-                val h = totalSeconds / 3600
-
-                // After today's last valid major the target is TOMORROW's slot — label it so
-                // the pill cannot be read as today's prayer.
-                val targetIsTomorrow = targetDateTime.toLocalDate() != today
-                val prayerName = effectiveTargetType.displayName + if (targetIsTomorrow) " (Besok)" else ""
-
+                val totalSeconds = ((cachedTargetEpochMillis - nowEpochMillis) / 1000L).coerceAtLeast(0L)
                 // Assigning .text even to an identical string invalidates the view (a full
                 // overlay relayout at 1 Hz); skip the write when nothing actually changed.
-                val formatted = String.format(
-                    "%s %02d:%02d (%02d:%02d:%02d)",
-                    prayerName, effectiveTargetTime.hour, effectiveTargetTime.minute, h, m, s
-                )
-                if (countdownTextView?.text?.toString() != formatted) {
+                val formatted = "$cachedTargetPrefix (${AlarmTime.formatCountdownHms(totalSeconds)})"
+                if (lastFormatted != formatted) {
+                    lastFormatted = formatted
                     countdownTextView?.text = formatted
                 }
                 delay(1000L)
@@ -415,16 +420,14 @@ class FloatingDropzoneService : Service() {
      * and the app waveform stays owned by VibrationAlarmService.
      */
     private fun updateDismissHover(pill: View, target: TextView, density: Float) {
-        val loc = IntArray(2)
-        pill.getLocationOnScreen(loc)
-        val pillCx = loc[0] + pill.width / 2
-        val pillCy = loc[1] + pill.height / 2
+        pill.getLocationOnScreen(pillLoc)
+        val pillCx = pillLoc[0] + pill.width / 2
+        val pillCy = pillLoc[1] + pill.height / 2
 
-        val tLoc = IntArray(2)
-        target.getLocationOnScreen(tLoc)
+        target.getLocationOnScreen(targetLoc)
         val slop = (12 * density).toInt()
-        val over = pillCx >= tLoc[0] - slop && pillCx <= tLoc[0] + target.width + slop &&
-            pillCy >= tLoc[1] - slop && pillCy <= tLoc[1] + target.height + slop
+        val over = pillCx >= targetLoc[0] - slop && pillCx <= targetLoc[0] + target.width + slop &&
+            pillCy >= targetLoc[1] - slop && pillCy <= targetLoc[1] + target.height + slop
 
         if (over != isOverDismissTarget) {
             isOverDismissTarget = over

@@ -54,18 +54,30 @@ object AstroCalculator {
         // Sun altitude angle for sunrise / sunset with atmospheric refraction & elevation
         val sunAltitudeRefraction = -0.8333 - (0.0347 * sqrt(max(0.0, elevation)))
 
-        // Fajr
-        val (fajrArc, fajrReal) = sunAngleTime(method.fajrAngle, safeLat, delta)
-        val fajrTime = noon - fajrArc
+        // Precompute latitude & solar declination trig once per day (reused across Fajr,
+        // Sunrise/Sunset, Asr, and Isha — avoids 12 redundant trig calls & 4 Pair boxings).
+        val latRad = Math.toRadians(safeLat)
+        val deltaRad = Math.toRadians(delta)
+        val sinLat = sin(latRad)
+        val cosLat = cos(latRad)
+        val sinDelta = sin(deltaRad)
+        val cosDelta = cos(deltaRad)
+        val sinLatSinDelta = sinLat * sinDelta
+        val denom = cosLat * cosDelta
 
-        // Sunrise & Sunset
-        val (refractionArc, _) = sunAngleTime(-sunAltitudeRefraction, safeLat, delta)
+        // Fajr
+        val fajrArc = sunAngleTime(method.fajrAngle, sinLatSinDelta, denom)
+        val fajrReal = !fajrArc.isNaN()
+        val fajrTime = if (fajrReal) noon - fajrArc else Double.NaN
+
+        // Sunrise & Sunset (clamped on polar day/night: cosH < -1 -> 12h, cosH > 1 -> 0h)
+        val refractionArc = sunAngleTimeClamped(-sunAltitudeRefraction, sinLatSinDelta, denom)
         val sunriseTime = noon - refractionArc
         val sunsetTime = noon + refractionArc
 
         // Asr Calculation (pass negative asrAngle so sunAngleTime computes positive altitude above horizon)
         val asrAngle = -dAtan(1.0 / (asrJuristic.factor + dTan(abs(safeLat - delta))))
-        val (asrArc, _) = sunAngleTime(asrAngle, safeLat, delta)
+        val asrArc = sunAngleTimeClamped(asrAngle, sinLatSinDelta, denom)
         val asrTime = noon + asrArc
 
         // Maghrib
@@ -78,9 +90,9 @@ object AstroCalculator {
             ishaTime = maghribTime + (method.ishaIntervalMin / 60.0)
             ishaReal = true
         } else {
-            val (ishaArc, real) = sunAngleTime(method.ishaAngle, safeLat, delta)
-            ishaTime = noon + ishaArc
-            ishaReal = real
+            val ishaArc = sunAngleTime(method.ishaAngle, sinLatSinDelta, denom)
+            ishaReal = !ishaArc.isNaN()
+            ishaTime = if (ishaReal) noon + ishaArc else Double.NaN
         }
 
         // Convert hours to LocalTime with safety Ihtiyat minutes and custom adjustments
@@ -118,14 +130,25 @@ object AstroCalculator {
         )
     }
 
-    private fun sunAngleTime(angle: Double, latitude: Double, delta: Double): Pair<Double, Boolean> {
-        val cosLat = dCos(latitude)
-        val cosDelta = dCos(delta)
-        val denom = cosLat * cosDelta
-        if (denom.isNaN() || abs(denom) < 1e-9) return 0.0 to false
-        val cosH = (-dSin(angle) - dSin(latitude) * dSin(delta)) / denom
-        val hasRealSolution = cosH >= -1.0 && cosH <= 1.0
-        return dAcos(cosH.coerceIn(-1.0, 1.0)) / 15.0 to hasRealSolution
+    /**
+     * Primitive hour-angle solver: returns hours for a real solar crossing, or [Double.NaN]
+     * when the sun never reaches [angle] (polar day/night). Zero heap boxing.
+     */
+    private fun sunAngleTime(angle: Double, sinLatSinDelta: Double, denom: Double): Double {
+        if (denom.isNaN() || abs(denom) < 1e-9) return Double.NaN
+        val cosH = (-dSin(angle) - sinLatSinDelta) / denom
+        if (!(cosH in -1.0..1.0)) return Double.NaN
+        return dAcos(cosH) / 15.0
+    }
+
+    /**
+     * Clamped primitive hour-angle solver for Sunrise/Sunset/Asr: preserves polar-day
+     * (`cosH < -1 -> 12h`) and polar-night (`cosH > 1 -> 0h`) clamping with zero heap boxing.
+     */
+    private fun sunAngleTimeClamped(angle: Double, sinLatSinDelta: Double, denom: Double): Double {
+        if (denom.isNaN() || abs(denom) < 1e-9) return 0.0
+        val cosH = (-dSin(angle) - sinLatSinDelta) / denom
+        return dAcos(cosH.coerceIn(-1.0, 1.0)) / 15.0
     }
 
     private fun isRealHours(value: Double): Boolean = !value.isNaN() && !value.isInfinite()

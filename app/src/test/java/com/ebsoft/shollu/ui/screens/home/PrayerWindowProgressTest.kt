@@ -90,6 +90,11 @@ class PrayerWindowProgressTest {
             prayerSlotStatus(PrayerType.DZUHUR, LocalTime.of(12, 0), isValid = true, cityNow = now, isNext = false)
         )
         assertEquals(
+            "Exact prayer minute boundary (slotTime == cityNow) must classify as PASSED, not UPCOMING",
+            PrayerSlotStatus.PASSED,
+            prayerSlotStatus(PrayerType.DZUHUR, LocalTime.of(13, 0), isValid = true, cityNow = now, isNext = false)
+        )
+        assertEquals(
             PrayerSlotStatus.UPCOMING,
             prayerSlotStatus(PrayerType.MAGHRIB, LocalTime.of(18, 0), isValid = true, cityNow = now, isNext = false)
         )

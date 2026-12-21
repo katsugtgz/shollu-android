@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -546,11 +547,11 @@ private fun QiblaDial(
             drawPath(markerPath, if (isAligned) primaryColor else onSurface)
         }
 
-        // Rotating degree bezel + cardinal labels + Kaaba rim marker
+        // Rotating degree bezel + cardinal labels + Kaaba rim marker (GPU layer rotation)
         Canvas(
             modifier = Modifier
                 .size(bezelSize)
-                .rotate(animatedDialAngle)
+                .graphicsLayer { rotationZ = animatedDialAngle }
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension / 2f

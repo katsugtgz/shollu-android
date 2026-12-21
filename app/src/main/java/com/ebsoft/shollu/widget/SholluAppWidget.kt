@@ -33,9 +33,7 @@ import com.ebsoft.shollu.data.model.PrayerType
 import com.ebsoft.shollu.data.repository.IPrayerRepository
 import com.ebsoft.shollu.receiver.AlarmTime
 import com.ebsoft.shollu.ui.MainActivity
-import kotlinx.coroutines.flow.first
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 /** Glance resolves the system dark mode at render time between the day and night colors. */
 private fun dayNight(day: Color, night: Color) = androidx.glance.color.ColorProvider(day, night)
@@ -57,13 +55,13 @@ class SholluAppWidget : GlanceAppWidget() {
         val prayerRepository: IPrayerRepository =
             com.ebsoft.shollu.SholluApplication.prayerRepositoryOf(context)
 
-        val city = preferences.selectedCity.first()
-        val method = preferences.calculationMethod.first()
-        val juristic = preferences.asrJuristic.first()
-        val ihtiyat = preferences.ihtiyatMinutes.first()
-        val offsets = preferences.customOffsets.first()
-        val themeMode = preferences.themeMode.first()
-        val palette = widgetDayNightPalette(themeMode)
+        val snap = preferences.readScheduleSnapshot()
+        val city = snap.city
+        val method = snap.calculationMethod
+        val juristic = snap.asrJuristic
+        val ihtiyat = snap.ihtiyatMinutes
+        val offsets = snap.customOffsets
+        val palette = widgetDayNightPalette(snap.themeMode)
 
         val now = AlarmTime.cityWallClockNow(timezoneHours = city.timezone)
         val today = now.toLocalDate()
@@ -147,7 +145,7 @@ class SholluAppWidget : GlanceAppWidget() {
                         )
                     }
                     Text(
-                        text = nextPrayerTime.format(DateTimeFormatter.ofPattern("HH:mm")),
+                        text = nextPrayerTime.format(PrayerTimes.HM_FORMATTER),
                         style = TextStyle(
                             color = dayNight(palette.light.accent, palette.night.accent),
                             fontSize = 26.sp,

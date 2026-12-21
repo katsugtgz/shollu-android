@@ -16,12 +16,56 @@ import java.time.ZoneOffset
  */
 object AlarmTime {
 
+    private class OffsetCacheEntry(val hours: Double, val offset: ZoneOffset)
+
+    // Single immutable reference for lock-free thread-safe caching of the last-used ZoneOffset.
+    @Volatile
+    private var cachedOffset: OffsetCacheEntry? = null
+
     /**
      * [ZoneOffset] for a city timezone expressed in fractional hours (7.0, 5.5, 5.75, -3.5).
      * Rounded to whole seconds so half/quarter-hour offsets survive.
      */
-    fun zoneOffsetFor(timezoneHours: Double): ZoneOffset =
-        ZoneOffset.ofTotalSeconds(Math.round(timezoneHours * 3600.0).toInt())
+    fun zoneOffsetFor(timezoneHours: Double): ZoneOffset {
+        val current = cachedOffset
+        if (current != null && current.hours == timezoneHours) return current.offset
+        val offset = ZoneOffset.ofTotalSeconds(Math.round(timezoneHours * 3600.0).toInt())
+        cachedOffset = OffsetCacheEntry(timezoneHours, offset)
+        return offset
+    }
+
+    /**
+     * Zero-regex `HH:MM:SS` countdown formatter for 1 Hz UI/overlay ticks.
+     * Avoids `java.util.Formatter` parsing and intermediate object allocations on every second.
+     */
+    fun formatCountdownHms(totalSeconds: Long): String {
+        val safe = totalSeconds.coerceAtLeast(0L)
+        val hours = safe / 3600L
+        val minutes = ((safe % 3600L) / 60L).toInt()
+        val seconds = (safe % 60L).toInt()
+        if (hours < 100L) {
+            val h = hours.toInt()
+            val buf = CharArray(8)
+            buf[0] = ('0'.code + h / 10).toChar()
+            buf[1] = ('0'.code + h % 10).toChar()
+            buf[2] = ':'
+            buf[3] = ('0'.code + minutes / 10).toChar()
+            buf[4] = ('0'.code + minutes % 10).toChar()
+            buf[5] = ':'
+            buf[6] = ('0'.code + seconds / 10).toChar()
+            buf[7] = ('0'.code + seconds % 10).toChar()
+            return String(buf)
+        }
+        return buildString(10) {
+            append(hours)
+            append(':')
+            append(('0'.code + minutes / 10).toChar())
+            append(('0'.code + minutes % 10).toChar())
+            append(':')
+            append(('0'.code + seconds / 10).toChar())
+            append(('0'.code + seconds % 10).toChar())
+        }
+    }
 
     /**
      * True epoch instant (millis) of a city-wall-clock [LocalDateTime], independent of the
