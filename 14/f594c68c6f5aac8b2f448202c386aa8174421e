@@ -1,0 +1,19 @@
+README.md
+  s_461103380a0229::t_d53a2a42529e9c 33-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "14f594c68c6f5aac8b2f448202c386aa8174421e",
+  "prompts": {},
+  "sessions": {
+    "s_461103380a0229": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72fc4525-d31c-4848-bc5c-356856290bdd",
+        "model": "unknown"
+      },
+      "human_author": "Muhammad Naufal Mahdi <053792227@ecampus.ut.ac.id>"
+    }
+  }
+}
