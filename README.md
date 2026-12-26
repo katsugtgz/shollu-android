@@ -30,14 +30,12 @@
   <sub>Real screens from the app, set to Jakarta. <a href="docs/readme/hero.mp4">Watch in 1080p</a></sub>
 </p>
 
-<table width="100%">
-<tr>
-<td width="25%" valign="top"><strong>Build</strong><br /><br /><a href="https://github.com/katsugtgz/shollu-android/actions/workflows/android-build.yml"><img src="https://github.com/katsugtgz/shollu-android/actions/workflows/android-build.yml/badge.svg?branch=main" alt="Build status" /></a></td>
-<td width="25%" valign="top"><strong>Latest release</strong><br /><br /><a href="https://github.com/katsugtgz/shollu-android/releases/latest"><img src="https://img.shields.io/github/v/release/katsugtgz/shollu-android?style=flat-square&color=0D6A53&label=APK" alt="Latest release" /></a></td>
-<td width="25%" valign="top"><strong>Runs on</strong><br /><br /><img src="https://img.shields.io/badge/Android-8.0%2B-0D6A53?style=flat-square" alt="Android 8.0 or newer" /></td>
-<td width="25%" valign="top"><strong>License</strong><br /><br /><a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D4AF37?style=flat-square" alt="MIT" /></a></td>
-</tr>
-</table>
+<p align="center">
+  <a href="https://github.com/katsugtgz/shollu-android/actions/workflows/android-build.yml"><img src="https://img.shields.io/github/actions/workflow/status/katsugtgz/shollu-android/android-build.yml?branch=main&style=flat-square&label=build" alt="Build status" /></a>
+  <a href="https://github.com/katsugtgz/shollu-android/releases/latest"><img src="https://img.shields.io/github/v/release/katsugtgz/shollu-android?style=flat-square&color=0D6A53&label=release" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-0D6A53?style=flat-square" alt="Android 8.0 or newer" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square" alt="MIT License" /></a>
+</p>
 
 ## What it does
 
