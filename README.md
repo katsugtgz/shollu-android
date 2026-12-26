@@ -1,151 +1,99 @@
-<div align="center">
-
-![Shollu showcase](docs/shollu-showcase.gif)
-
-# 🕌 Shollu for Android
-### *Modern Islamic Prayer Reminder & Islamic Scheduler*
-
-[![Release](https://img.shields.io/github/v/release/katsugtgz/shollu-android?style=flat-square&color=0D6A53)](https://github.com/katsugtgz/shollu-android/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-D4AF37.svg?style=flat-square)](LICENSE)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-purple.svg?style=flat-square&logo=kotlin)](https://kotlinlang.org)
-[![Android](https://img.shields.io/badge/Android-API%2026%2B-green.svg?style=flat-square&logo=android)](https://developer.android.com)
-[![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4.svg?style=flat-square&logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
-[![Codebase Design](https://img.shields.io/badge/Architecture-Deep%20Modules-success.svg?style=flat-square)](https://www.skills.sh/mattpocock/skills/codebase-design)
-
 <p align="center">
-  A modern, offline-first Android reimagining of the classic <b>Shollu</b> desktop software by <b>Ebsoft (Ebta Setiawan)</b>.<br/>
-  Featuring astronomical solar algorithms, persistent status bar countdowns, maximum-intensity vibration alerting, rich Islamic scheduler, Qibla compass, and Material 3 design.
+  <img src="docs/readme/icon.svg" width="76" height="76" alt="" />
 </p>
 
-</div>
+<h1 align="center">Shollu for Android</h1>
 
----
+<p align="center">
+  <strong>Prayer times, Qibla and sunnah reminders that work without internet.</strong><br />
+  Free, open source, no account. The interface is in Indonesian.
+</p>
 
-## 🌟 Key Highlights
+<p align="center">
+  <a href="https://github.com/katsugtgz/shollu-android/releases/latest"><strong>Download the APK</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#what-it-does">What it does</a>
+  &nbsp;·&nbsp;
+  <a href="#build-it">Build it</a>
+  &nbsp;·&nbsp;
+  <a href="docs/architecture.md">Architecture</a>
+</p>
 
-### 1. ⏱️ Persistent Status Bar Countdown (Priority Feature)
-* **Docked Notification Shade Bar**: `setOngoing(true)` non-dismissible notification that cannot be accidentally swiped away by user.
-* **Live Countdown Timer**: Real-time seconds countdown until the next prayer (`Menuju Dzuhur 11:58 WIB • 00:42:15 lagi`).
-* **Doze Survival**: Foreground `SPECIAL_USE` service + system Chronometer; channel is `IMPORTANCE_LOW` (no DND bypass).
-* **Master Switch**: Settings toggle or the notification **Matikan** action. Swipe-dismiss is off (`setOngoing(true)`).
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/hero-still.png" />
+    <img src="docs/readme/hero.webp" width="100%" alt="The sun crosses the sky past Subuh, Dzuhur, Ashar and Maghrib behind the Shollu home screen, then the Qibla compass locks and turns green, then reminders and three colour themes" />
+  </picture>
+</p>
 
-### 2. 📳 Maximum-Intensity Vibration Alerting
-* **Auditory Silence with Firm Haptics**: Silent notification channel; app-owned waveform at amplitude 255 when the vibrator supports it. Alarm pattern is duty-cycled (`[0, 400, 250, 400, 250, 800, 1900]` ms) so the motor is not pegged for the full 45s cap.
-* **Doze & WakeLock Resilient**: Prayer alerts arm with `AlarmManager.setAlarmClock`. API 31+ prompts `SCHEDULE_EXACT_ALARM` when `canScheduleExactAlarms()` is false. WakeLocks are capped at 60s.
-* **Lockscreen Alert**: Displays a full-screen alarm overlay on lockscreen with immediate *"Hentikan Getar"* (Stop Vibration) and *"Tunda"* (Snooze) controls.
+<p align="center">
+  <sub>Real screens from the app, set to Jakarta. <a href="docs/readme/hero.mp4">Watch in 1080p</a></sub>
+</p>
 
-### 3. 🌙 Offline Astronomical Engine
-* **Hisab never needs internet**: Calculations for Subuh, Terbit, Dhuha, Dzuhur, Ashar, Maghrib, and Isya run completely on-device via Jean Meeus solar ephemeris algorithms.
-* **Kemenag RI Standard**: Subuh 20°, Isya 18°, with standard +2 minute safety *Ihtiyat*.
-* **Global Authorities Supported**: Muslim World League (MWL), Egyptian Survey Authority, Umm Al-Qura (Makkah), University of Islamic Sciences (Karachi), ISNA, MUIS Singapore, and Dubai.
-* **Asr Juristic Rules**: Shafi'i / Maliki / Hanbali (1x shadow) and Hanafi (2x shadow).
+<p align="center">
+  <a href="https://github.com/katsugtgz/shollu-android/actions/workflows/android-build.yml"><img src="https://img.shields.io/github/actions/workflow/status/katsugtgz/shollu-android/android-build.yml?branch=main&style=flat-square&label=build" alt="Build status" /></a>
+  <a href="https://github.com/katsugtgz/shollu-android/releases/latest"><img src="https://img.shields.io/github/v/release/katsugtgz/shollu-android?style=flat-square&color=0D6A53&label=release" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-0D6A53?style=flat-square" alt="Android 8.0 or newer" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-D4AF37?style=flat-square" alt="MIT License" /></a>
+</p>
 
-### 4. 📅 Shollu Islamic Scheduler (Signature Feature)
-* **Sunnah Agenda Presets**:
-  * 📖 *Surat Al-Kahfi*: Friday morning reminder with hadith context.
-  * 🌙 *Puasa Sunnah Senin & Kamis*: Night-before and Sahur alarms.
-  * 🌕 *Puasa Ayyamul Bidh*: Automatic 13th, 14th, 15th Hijri month notifications.
-  * 🌌 *Sholat Tahajjud (Qiyamullail)*: 45 minutes before Subuh.
-  * ☀️ *Sholat Dhuha*: Daily 08:30 morning reminder.
-* **Custom Agenda Creator**: Create unlimited custom one-time or recurring Islamic reminders with custom notes and haptic alerts.
+## What it does
 
-### 5. 📍 Offline City Seed + GPS
-* Bundled `cities.json` seed: **63** places (55 Indonesian cities across 36 provinces + 8 capitals: Makkah, Madinah, Al-Quds, Kuala Lumpur, Cairo, Istanbul, London, Tokyo) with fixed WIB/WITA/WIT (or local) offsets.
-* One-tap GPS: fused location when Play Services exists (lazy client), else `LocationManager`; reverse-geocode for the label; prayer offset from coordinates (`GpsOffset`), not the phone's zone.
+<table width="100%">
+<tr>
+<td width="50%" valign="top">
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/home-still.png" /><img src="docs/readme/home.webp" width="100%" alt="Home screen counting down to Maghrib, then scrolling through the day's prayer times" /></picture>
+<br /><strong>Counts down to the next prayer</strong><br />
+On the home screen, in the notification shade and in a home-screen widget.
+</td>
+<td width="50%" valign="top">
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/qibla-still.png" /><img src="docs/readme/qibla.webp" width="100%" alt="Qibla compass turning until the needle lines up with the Kaaba and turns green" /></picture>
+<br /><strong>Points to the Qibla</strong><br />
+Turn the phone until the needle goes green. It also shows the bearing and the distance to the Kaaba.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/reminders-still.png" /><img src="docs/readme/reminders.webp" width="100%" alt="Switching the Tahajjud reminder off and on, then opening the form for a custom reminder" /></picture>
+<br /><strong>Reminds you of sunnah acts</strong><br />
+Monday and Thursday fasts, Ayyamul Bidh, Tahajjud, Dhuha, Al-Kahfi, or anything you add.
+</td>
+<td width="50%" valign="top">
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/calendar-still.png" /><img src="docs/readme/calendar.webp" width="100%" alt="Monthly prayer table, Gregorian to Hijri converter, and the list of upcoming Islamic days" /></picture>
+<br /><strong>Keeps a Hijri calendar</strong><br />
+Monthly prayer table to share, a date converter, and the days left until Ramadhan and Eid.
+</td>
+</tr>
+</table>
 
-### 6. 🧭 Interactive Qibla Compass & Calendar
-* Sensor-fused real-time compass with shortest-angular-delta smoothing (no 360° flip artifacts).
-* Accurate Kaaba bearing and distance in km.
-* Hijri-Gregorian converter (100-year verified arithmetic) and one-tap Monthly Schedule export to HTML/Text.
+- **Works offline.** Times are calculated on the phone from the sun's position. 63 cities are built in, and GPS covers the rest.
+- **Follows your authority.** Ten calculation methods, with Kemenag RI as the default, and standard or Hanafi Asr.
+- **Silent by design.** Prayer alerts are a strong vibration, not a sound.
+- **Four themes.** Emerald, navy and gold, AMOLED black, or your wallpaper's colours.
 
-### 7. 📱 Glance App Widgets & Floating Dropzone
-* **Jetpack Glance Widget**: One home-screen provider — next-prayer header plus a five-prayer row (not two separate widgets).
-* **Floating Dropzone**: Draggable floating pill overlay for desktop-style experience on Android.
+## Install
 
----
+1. Download the APK from the [latest release](https://github.com/katsugtgz/shollu-android/releases/latest).
+2. Open it on the phone and allow installs from that app if Android asks.
+3. Pick a city. The alarms are set from then on.
 
-## 🏛️ Deep-Module Architecture (`codebase-design`)
+New versions install over the old one.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                       UI & Widgets                          │
-│  (Compose Screens, Glance Widget, Dropzone — no ViewModel)  │
-└───────────────┬─────────────────────────────┬───────────────┘
-                │ (Clean Seam)                │ (Clean Seam)
-┌───────────────▼──────────────┐ ┌────────────▼───────────────┐
-│     Repository Interfaces    │ │    System Alarm Schedulers  │
-│ - IPrayerRepository          │ │ - AlarmScheduler            │
-│ - IReminderRepository        │ │ - ReminderAlarmScheduler    │
-│ - SholluPreferences          │ └────────────┬───────────────┘
-└───────────────┬──────────────┘              │
-                │                             │
-┌───────────────▼─────────────────────────────▼───────────────┐
-│              Domain calculators                             │
-│ - AstroCalculator / GpsOffset / HijriCalendarHelper         │
-│   (Android-free)                                            │
-│ - QiblaCalculator (SensorManager + spherical trig)          │
-└─────────────────────────────────────────────────────────────┘
-```
+## Build it
 
-- **Domain Isolation**: Prayer math, GPS offset bands, and Hijri arithmetic in `engine/` stay Android-free. Qibla compass helpers import `SensorManager`.
-- **Deep Seams**: Repositories expose Flow interfaces; prefs are concrete `SholluPreferences` (no ViewModel).
-- **Robustness**: JVM suite — 41 `*Test.kt` files, 280 `@Test` methods, 5 numbered adversarial vectors (polar, midnight rollover, request codes). Doze itself is not simulated on the JVM.
+You need JDK 17 and Android SDK 37.
 
----
-
-## 🛠️ Tech Stack
-
-- **Language**: Kotlin 2.4.10
-- **UI Framework**: Jetpack Compose + Material 3 (Material You Dynamic Theming, Emerald Green, Navy Gold, AMOLED Dark)
-- **Database**: Room Database 2.8.4 + KSP
-- **Preferences**: Jetpack DataStore
-- **Background & Alarms**: `AlarmManager.setAlarmClock` (`SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`), Foreground Services, Coroutines & Flow
-- **Widgets**: Jetpack Glance 1.1.1
-- **Location**: Google Play Services Location & Android Geocoder
-- **Target SDK**: Android 16 (API 36) | **Min SDK**: Android 8.0 (API 26)
-
----
-
-## 📥 Download & Install
-
-No Play Store needed — grab the signed release APK:
-
-1. Download the latest signed APK from the [Releases page](https://github.com/katsugtgz/shollu-android/releases/latest).
-2. Open it on your device (Android 8.0+). If prompted, allow *"Install unknown apps"* for your browser/file manager.
-3. Install. First launch preloads the city database and arms prayer alarms automatically — no account. An optional GitHub check may prompt if a newer release APK exists (`Nanti` / `Perbarui`). Prayer math still runs fully offline.
-
-> Upgrades install over previous versions signed with the same key. If Android refuses an update, uninstall the old copy first (this wipes local reminders/settings).
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- Android Studio (Koala, Ladybug, or newer)
-- JDK 17
-- Android SDK 37 (compileSdk 37 / targetSdk 36)
-
-### Clone & Build
 ```bash
 git clone https://github.com/katsugtgz/shollu-android.git
 cd shollu-android
+./gradlew test            # JVM tests
+./gradlew assembleDebug   # debug APK
 ```
 
-Open the project in Android Studio, allow Gradle to sync, and run the `:app` configuration on your emulator or physical device.
+Written in Kotlin with Jetpack Compose. See [docs/architecture.md](docs/architecture.md) for the layers and alarm handling, and [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-To run the automated test suite from terminal:
-```bash
-./gradlew test
-```
+## Credit
 
----
+Shollu began as a Windows program by **Ebta Setiawan (Ebsoft)**. This is an independent Android version made as a tribute to it.
 
-## 📜 Historical Attribution
-
-This project is a modern open-source mobile tribute to the iconic **Shollu** Windows software created by **Ebta Setiawan (Ebsoft)**, which has guided millions of Muslims worldwide in observing their daily prayers.
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
+[MIT License](LICENSE)
