@@ -8,6 +8,8 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions: {}
+
 env:
   BUILD_TOOL_VERSION: 36.0.0
   COMPILE_SDK: 37
@@ -17,9 +19,13 @@ env:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Install Android SDK platform 37 + build-tools 36
       run: |
@@ -28,7 +34,7 @@ jobs:
         "$SDKM" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
 
     - name: Set up JDK 17
-      uses: actions/setup-java@v6
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
       with:
         java-version: '17'
         distribution: 'temurin'
@@ -63,7 +69,7 @@ jobs:
       
     # Upload Debug Artifacts
     - name: Upload Debug APK
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: debug-apk
         path: app/build/outputs/apk/debug/*.apk
@@ -75,13 +81,15 @@ jobs:
     runs-on: ubuntu-latest
     
     permissions:
-      contents: write  # Required for creating GitHub releases
+      contents: read
     
     outputs:
       version: ${{ steps.extract_version.outputs.version }}
     
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Install Android SDK platform 37 + build-tools 36
       run: |
@@ -115,7 +123,7 @@ jobs:
         echo "RELEASE_VERSION_CODE=$VERSION_CODE" >> $GITHUB_ENV
     
     - name: Set up JDK 17
-      uses: actions/setup-java@v6
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
       with:
         java-version: '17'
         distribution: 'temurin'
@@ -123,14 +131,22 @@ jobs:
     - name: Grant execute permission to gradlew
       run: chmod +x ./gradlew
     
-    # Read secrets for signing - export as env vars that Gradle can read
-    - name: Setup signing credentials
+    # Isolate signing secrets strictly to the Gradle signing step (never GITHUB_ENV)
+    # and scrub keystore + Gradle daemon on exit before any third-party action runs.
+    - name: Build signed Release APK & AAB
       env:
         KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
         SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
       run: |
+        set -euo pipefail
+        cleanup() {
+          rm -f app/release.keystore
+          ./gradlew --stop || true
+        }
+        trap cleanup EXIT
+
         # Release builds must be signed with the release keystore - fail fast if secrets are missing
         MISSING=""
         [ -z "$KEYSTORE_BASE64" ] && MISSING="$MISSING KEYSTORE_BASE64"
@@ -142,23 +158,17 @@ jobs:
           exit 1
         fi
 
-        echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
-        echo "✅ Keystore created successfully at app/release.keystore"
+        umask 077
+        printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+        echo "✅ Keystore created for signing step"
 
-        # Export signing credentials for all subsequent steps (build.gradle.kts reads RELEASE_*)
-        echo "RELEASE_STORE_FILE=app/release.keystore" >> $GITHUB_ENV
-        echo "RELEASE_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> $GITHUB_ENV
-        echo "RELEASE_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> $GITHUB_ENV
-        echo "RELEASE_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> $GITHUB_ENV
-    
-    # Build Release APK (Gradle reads RELEASE_* env vars exported to GITHUB_ENV above)
-    - name: Build Release APK
-      run: ./gradlew assembleRelease --stacktrace
-      continue-on-error: false
+        # Scoped to this step's subshell only — never persisted to GITHUB_ENV
+        export RELEASE_STORE_FILE="app/release.keystore"
+        export RELEASE_KEY_ALIAS="$SIGNING_KEY_ALIAS"
+        export RELEASE_KEY_PASSWORD="$SIGNING_KEY_PASSWORD"
+        export RELEASE_STORE_PASSWORD="$SIGNING_STORE_PASSWORD"
 
-    # Build AAB (Android App Bundle for Play Store)
-    - name: Build AAB
-      run: ./gradlew bundleRelease --stacktrace
+        ./gradlew assembleRelease bundleRelease --stacktrace
       continue-on-error: false
 
     # =====================================================================
@@ -265,7 +275,7 @@ jobs:
         sudo udevadm trigger --name-match=kvm
 
     - name: Install test on Android 16 emulator (real update path)
-      uses: reactivecircus/android-emulator-runner@v2
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
       with:
         api-level: 36
         arch: x86_64
@@ -310,7 +320,7 @@ jobs:
 
     # Upload Release APK
     - name: Upload Release APK
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: release-apk
         path: app/build/outputs/apk/release/app-release*.apk
@@ -318,37 +328,55 @@ jobs:
     
     # Upload AAB
     - name: Upload Release AAB
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: release-aab
         path: app/build/outputs/bundle/release/*.aab
         retention-days: 30
-    
+
+  release-publish:
+    needs: release-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # Isolated to release publishing only; no signing secrets here
+    steps:
+    - name: Download Release APK
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      with:
+        name: release-apk
+        path: release-artifacts/apk
+
+    - name: Download Release AAB
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      with:
+        name: release-aab
+        path: release-artifacts/aab
+
     # Create GitHub Release
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v3
-      if: success()
+      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
       with:
         tag_name: ${{ github.ref_name }}  # Use ref_name, not ref (v... instead of refs/tags/v...)
-        name: Shollu Android v${{ steps.extract_version.outputs.version }}
+        name: Shollu Android v${{ needs.release-build.outputs.version }}
         draft: false
         # Tags with a suffix (v3.11.0-rc1) publish as pre-releases, not stable
         prerelease: ${{ contains(github.ref_name, '-') }}
         files: |
-          app/build/outputs/apk/release/app-release*.apk
-          app/build/outputs/bundle/release/*.aab
+          release-artifacts/apk/app-release*.apk
+          release-artifacts/aab/*.aab
         generate_release_notes: true
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   notify:
-    needs: release-build
+    needs: [release-build, release-publish]
     if: always() && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
     - name: Release Status
       run: |
-        if [ "${{ needs.release-build.result }}" == "success" ]; then
+        if [ "${{ needs.release-publish.result }}" == "success" ]; then
           echo "✅ Release built successfully!"
           echo "Download APKs from the GitHub Release page"
         else
